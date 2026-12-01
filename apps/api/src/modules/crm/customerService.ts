@@ -7,6 +7,8 @@ import type {
   CustomerBatteryInsightsResponse,
   CustomerDocInsightListItem,
   CustomerDocInsightsResponse,
+  CustomerInsightProductFamily,
+  CustomerInsightProductsResponse,
   CustomerLabel,
   CustomerDetail,
   CustomerListItem,
@@ -577,6 +579,42 @@ export async function getCustomerBatteryInsights(): Promise<CustomerBatteryInsig
       batteryRevenue: Number(summary.battery_revenue ?? 0),
     },
     ranking: rankingResult.rows.map((row) => mapCustomerBatteryInsightRow(row)),
+  };
+}
+
+export async function getCustomerInsightProducts(
+  customerId: string,
+  family: CustomerInsightProductFamily,
+): Promise<CustomerInsightProductsResponse> {
+  const isBattery = family === "battery";
+  const result = await pool.query(
+    `
+      SELECT
+        MAX(NULLIF(oi.sku, '')) AS sku,
+        MAX(oi.item_description) AS item_description,
+        COALESCE(SUM(oi.quantity), 0) AS quantity,
+        COALESCE(SUM(oi.line_total), 0) AS sales_amount,
+        COUNT(DISTINCT o.id)::int AS order_count,
+        MAX(o.order_date)::date::text AS last_order_date
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.customer_id = $1
+        AND oi.item_description ${isBattery ? "~*" : "ILIKE"} $2
+      GROUP BY COALESCE(NULLIF(oi.sku, ''), CONCAT('__desc__', oi.item_description))
+      ORDER BY quantity DESC, sales_amount DESC, item_description ASC, sku ASC
+    `,
+    [customerId, isBattery ? BATTERY_ITEM_DESCRIPTION_FILTER : DOC_ITEM_DESCRIPTION_FILTER],
+  );
+
+  return {
+    products: result.rows.map((row) => ({
+      sku: row.sku ? String(row.sku) : null,
+      itemDescription: String(row.item_description ?? ""),
+      quantity: Number(row.quantity ?? 0),
+      salesAmount: Number(row.sales_amount ?? 0),
+      orderCount: Number(row.order_count ?? 0),
+      lastOrderDate: row.last_order_date ? String(row.last_order_date) : null,
+    })),
   };
 }
 

@@ -1,7 +1,7 @@
 import type { CustomerBatteryInsightListItem, CustomerStatus } from "@olist-crm/shared";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { Link } from "react-router-dom";
+import { CustomerInsightProductsDialog } from "./CustomerInsightProductsDialog";
 import { filterBatteryInsights, type BatteryInsightSort, type BatteryInsightSortKey } from "../lib/customerBatteryInsights";
 import { formatCurrency, formatDate, formatNumber, statusLabel } from "../lib/format";
 
@@ -15,6 +15,7 @@ const columns: Array<{ key: BatteryInsightSortKey; label: string }> = [
 ];
 
 export function CustomerBatteryInsightsTable({ ranking }: { ranking: CustomerBatteryInsightListItem[] }) {
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerBatteryInsightListItem | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<CustomerStatus | "">("");
   const [sort, setSort] = useState<BatteryInsightSort>({ key: "batteryQuantity", direction: "desc" });
@@ -92,10 +93,9 @@ export function CustomerBatteryInsightsTable({ ranking }: { ranking: CustomerBat
               {rows.map((customer) => (
                 <tr key={customer.id}>
                   <td>
-                    <Link className="table-link" to={`/clientes/${customer.id}`}>
-                      <strong>{customer.displayName}</strong>
-                      <span>{customer.customerCode}</span>
-                    </Link>
+                    <button type="button" className="table-link-button" onClick={() => setSelectedCustomer(customer)} aria-label={`Ver baterias mais compradas por ${customer.displayName}`}>
+                      <span className="table-link"><strong>{customer.displayName}</strong><span>{customer.customerCode}</span></span>
+                    </button>
                   </td>
                   <td>
                     <span className={`status-badge status-${customer.status.toLowerCase()}`}>{statusLabel(customer.status)}</span>
@@ -111,6 +111,7 @@ export function CustomerBatteryInsightsTable({ ranking }: { ranking: CustomerBat
           </table>
         </div>
       </div>
+      {selectedCustomer ? <CustomerInsightProductsDialog customer={selectedCustomer} family="battery" onClose={() => setSelectedCustomer(null)} /> : null}
     </>
   );
 }

@@ -23,6 +23,19 @@ describe("api request timeouts", () => {
     }));
   });
 
+  it("loads the selected customer's products separately for batteries and DOC", async () => {
+    const fetchMock = vi.fn(async (_url: string | URL | Request) => new Response(JSON.stringify({ products: [] }), {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await api.customerInsightProducts("token-1", "battery", "customer-1");
+    await api.customerInsightProducts("token-1", "doc", "customer-2");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/customer-insights/battery/customer-1/products",
+      "/api/customer-insights/doc/customer-2/products",
+    ]);
+  });
+
   it("consulta todas as vendedoras sem enviar seller=undefined e filtra uma vendedora quando selecionada", async () => {
     const fetchMock = vi.fn(async (_url: string | URL | Request) => new Response(JSON.stringify({ items: [] }), {
       status: 200,

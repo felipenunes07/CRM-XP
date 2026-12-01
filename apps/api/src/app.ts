@@ -16,6 +16,7 @@ import {
   getCustomerDetail,
   getCustomerDocInsights,
   getCustomerBatteryInsights,
+  getCustomerInsightProducts,
   listCustomerLabels,
   listCustomers,
   previewSegment,
@@ -1488,6 +1489,18 @@ export function createApp() {
   app.get("/api/customer-insights/battery", requirePermission("commercial.customers.view"), async (_request, response, next) => {
     try {
       response.json(await getCustomerBatteryInsights());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/customer-insights/:family/:customerId/products", requirePermission("commercial.customers.view"), async (request, response, next) => {
+    try {
+      const { family, customerId } = z.object({
+        family: z.enum(["battery", "doc"]),
+        customerId: z.string().uuid(),
+      }).parse(request.params);
+      response.json(await getCustomerInsightProducts(customerId, family));
     } catch (error) {
       next(error);
     }

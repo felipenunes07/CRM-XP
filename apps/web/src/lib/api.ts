@@ -23,6 +23,8 @@ import type {
   CustomerDefectProductsResponse,
   CustomerDocInsightsResponse,
   CustomerBatteryInsightsResponse,
+  CustomerInsightProductFamily,
+  CustomerInsightProductsResponse,
   CustomerLabel,
   CustomerNote,
   CustomerNoteOutcome,
@@ -752,6 +754,10 @@ export const api = {
   },
   customerBatteryInsights(token: string) {
     return request<CustomerBatteryInsightsResponse>("/api/customer-insights/battery", {}, token);
+  },
+
+  customerInsightProducts(token: string, family: CustomerInsightProductFamily, customerId: string) {
+    return request<CustomerInsightProductsResponse>(`/api/customer-insights/${family}/${encodeURIComponent(customerId)}/products`, {}, token);
   },
 
   customerDocInsights(token: string) {
