@@ -1,3 +1,5 @@
+import { parseLzhBatteryRows } from './lzhBatteryPrices.js';
+
 export type SupplierPriceItem = { id: string; code: string; name: string; price: number };
 export type PriceSupplier = {
   id: string; name: string; sourceUrl: string | null; sourceKind: "upload" | "fff" | "skytech" | "feihu"; autoSync: boolean;
@@ -13,7 +15,7 @@ export function parsePriceRows(rows: unknown[][]): SupplierPriceItem[] {
   const isPrice = (cell: string) => /preco|valor|price|售价/.test(cell);
   const headerIndex = headers.findIndex((row) => row.some(isName) && row.some(isPrice));
   const header = headers[headerIndex];
-  if (!header) return [];
+  if (!header) return parseLzhBatteryRows(rows);
   const nameColumn = header.findIndex(isName);
   const minimum = header.findIndex((cell) => isPrice(cell) && /minim|minimum/.test(cell));
   const priceColumn = minimum >= 0 ? minimum : header.findIndex(isPrice);

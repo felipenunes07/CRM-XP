@@ -53,8 +53,15 @@ function brand(name: string) {
 
 const stopWords = new Set("frontal tela display screen lcd doc dock de carga conector placa flex bateria battery bat samsung sam sm motorola moto mt xiaomi mi redmi iphone ip apple huawei realme oppo dr kelai original origina originao ori fhd incell incelll in cell prime premier select oled amoled ips service pack copy com sem troca ci aro preto branco azul cinza dourado dourodo rosa roxo vermelha vermelho verde prata destaque nacional premium qualidade touch compativel para vivid jk dd soft hard cof borda hz outlet yk max big grande grange menor".split(" "));
 
+const batteryCodePattern = /\b(?:EB[- ]?[A-Z0-9-]+|SCUD[- ][A-Z0-9-]+|WT[- ][A-Z0-9-]+|HQ[- ]?[A-Z0-9-]+|SLC[- ]?\d+|QL\d+|BL[- ]?[A-Z0-9-]+|B[NMP][A-Z0-9]{2}(?:\([AB]\))?|(?!(?:IP|MI|SM|MT|XT)\d)[A-Z]{2}\d{2})(?=$|[\s/])/gi;
+function batteryCodes(name: string) {
+  return [...name.matchAll(batteryCodePattern)].map(match => match[0].replace(/[^a-z0-9]/gi, "").toUpperCase()).filter(code => /\d/.test(code));
+}
+
 export function modelKeys(name: string): string[] {
-  const modelName = name.replace(/\[[^\]]*\]/g, " ").replace(/\\/g, "/").replace(/\b1\s*:\s*1\b/g, " ");
+  const battery = partKind(name) === "Bateria";
+  const withoutCode = battery ? name.replace(batteryCodePattern, " ").replace(/(\d)(prime)\b/gi, "$1 $2") : name;
+  const modelName = withoutCode.replace(/\[[^\]]*\]/g, " ").replace(/\\/g, "/").replace(/\b1\s*:\s*1\b/g, " ");
   const text = normalise(modelName.replace(/^\d[\w/-]*\s+-\s+/, "")).replace(/\b(ip|iphone)(?=\d|x\b|xs\b|xr\b|se\b)/g, "$1 ");
   // Read the phone variant before removing commercial quality suffixes such as SELECT MAX.
   if (/\b(?:iphone|ip)\b/.test(text)) {
@@ -74,7 +81,7 @@ export function modelKeys(name: string): string[] {
       .replace(/\b(premier|select|prime)\s+max\b/g, " ")
       .replace(/\b(lg|infinix|nokia|asus|zenfone|zf|realmi|diamonds|diamond|master|prteo|vremlha|tled|incel|biometria|biomenteria|fuciona|funciona|maior)\b/g, " ")
       .replace(/\b(s\d+)\s+fe\b/g, "$1fe")
-      .split(" ").filter((word) => !stopWords.has(word) && !/^\d+hz$/.test(word)).join(" ")
+      .split(" ").filter((word) => (!stopWords.has(word) || (battery && word === "prime")) && !/^\d+hz$/.test(word)).join(" ")
       .replace(/\b([a-z]+)\s+(\d+[a-z]*)\b/g, "$1$2");
     const tokens = cleaned.split(" ").filter(Boolean);
     const networks = tokens.filter((token) => /^(?:4|5)g$/.test(token));
@@ -91,12 +98,18 @@ export function modelKeys(name: string): string[] {
   return [...new Set(keys)];
 }
 
-type IndexedItem = { item: CatalogItem; brand: number; quality: string | null; frame: boolean };
+type IndexedItem = { item: CatalogItem; brand: number; quality: string | null; frame: boolean; batteryCodes: string[] };
 export function indexCatalog(catalog: CatalogItem[], inStockOnly = true) {
   const index = new Map<string, IndexedItem[]>();
   for (const item of catalog) {
     if (inStockOnly && !(item.stockQuantity > 0)) continue;
-    const entry = { item, brand: brand(item.model), quality: qualityLabel(item.quality ?? "") ?? qualityLabel(item.model), frame: hasFrame(item.model) };
+    const entry = { item, brand: brand(item.model), quality: qualityLabel(item.quality ?? "") ?? qualityLabel(item.model), frame: hasFrame(item.model), batteryCodes: partKind(item.model, true) === "Bateria" ? batteryCodes(item.model) : [] };
+    for (const code of entry.batteryCodes) {
+      const key = `Bateria|code:${code}`;
+      const group = index.get(key) ?? [];
+      group.push(entry);
+      index.set(key, group);
+    }
     for (const model of modelKeys(item.model)) {
       const key = `${partKind(item.model, true)}|${model}`;
       const group = index.get(key) ?? [];
@@ -119,18 +132,25 @@ export function matchCatalog(item: CompetitorItem, catalog: CatalogItem[] | Retu
   const itemBrand = brand(item.name);
   const itemQuality = qualityLabel(item.name);
   const frame = supplierFrame(item.name);
+  const codes = kind === "Bateria" ? (item.code ? [item.code.replace(/[^a-z0-9]/gi, "").toUpperCase()] : batteryCodes(item.name)) : [];
   const found = new Map<string, IndexedItem>();
   const addMatches = (models: string[], includeVariants = true) => {
     for (const model of models) {
       const entries = [...index.get(`${kind}|${model}`) ?? [], ...(includeVariants && !/\s[45]g$/.test(model) ? index.get(`${kind}|${model}|network-unspecified`) ?? [] : [])];
       for (const entry of entries) {
+        if (codes.length && entry.batteryCodes.length && !codes.some(code => entry.batteryCodes.includes(code))) continue;
         if ((frame === null || entry.frame === frame) && (itemBrand < 0 || entry.brand < 0 || itemBrand === entry.brand)) found.set(entry.item.sku, entry);
       }
     }
   };
   if (kind !== "Outras peças") {
+    for (const code of codes) {
+      for (const entry of index.get(`Bateria|code:${code}`) ?? []) {
+        if (itemBrand < 0 || entry.brand < 0 || itemBrand === entry.brand) found.set(entry.item.sku, entry);
+      }
+    }
     const models = modelKeys(item.name);
-    addMatches(models);
+    if (!found.size) addMatches(models);
     // XP's grouped compatibility records sometimes omit 4G/5G. Use them only
     // as a fallback; explicit variants are never cross-matched.
     if (!found.size) addMatches(models.map((model) => model.replace(/\s+[45]g$/, "")), false);
@@ -154,6 +174,8 @@ export type MissingReason = "out-of-stock" | "frame" | "brand" | "model";
 export function missingReason(item: CompetitorItem, fullCatalog: ReturnType<typeof indexCatalog>): MissingReason {
   if (matchCatalog(item, fullCatalog).candidates.length) return "out-of-stock";
   const kind = partKind(item.name);
+  // A conflicting battery code is not an out-of-stock equivalent of that phone.
+  if (kind === "Bateria" && item.code) return "model";
   const models = modelKeys(item.name);
   const entries = models.flatMap((model) => [...fullCatalog.get(`${kind}|${model}`) ?? [], ...(!/\s[45]g$/.test(model) ? fullCatalog.get(`${kind}|${model}|network-unspecified`) ?? [] : [])]);
   if (!entries.length) entries.push(...models.flatMap((model) => fullCatalog.get(`${kind}|${model.replace(/\s[45]g$/, "")}`) ?? []));

@@ -49,6 +49,31 @@ describe("Importação UUF", () => {
 });
 
 describe("Equivalência de peças", () => {
+  it("compara a bateria pelo código mesmo com descrições diferentes", () => {
+    const stock = [{ sku: "bn31", model: "[BATERIA] XIAOMI BN31 MI5X/NOTE 5A", quality: null, price: 45, stockQuantity: 10 }];
+    const offer = { id: "lzh", code: "BN31", name: "BATERIA XIAOMI REDMI A1/S2", price: 35 };
+    expect(matchCatalog(offer, stock).candidates.map(item => item.sku)).toEqual(["bn31"]);
+  });
+
+  it("não aproxima códigos diferentes pela compatibilidade informada", () => {
+    const stock = [{ sku: "bn56", model: "[BATERIA] XIAOMI BN56 REDMI A1", quality: null, price: 49, stockQuantity: 10 }];
+    const offer = { id: "lzh", code: "BN31", name: "BATERIA XIAOMI REDMI A1", price: 35 };
+    expect(matchCatalog(offer, stock).candidates).toEqual([]);
+    expect(missingReason(offer, indexCatalog(stock, false))).toBe("model");
+  });
+
+  it("remove o código da descrição XP para comparar modelos quando não há código de origem", () => {
+    const stock = [{ sku: "je40", model: "[BATERIA] MOTOROLA JE40 G7PLAY/ONE", quality: null, price: 43, stockQuantity: 10 }];
+    expect(matchCatalog({ id: "x", code: "", name: "BATERIA MOTOROLA G7 PLAY", price: 35 }, stock).candidates).toHaveLength(1);
+  });
+
+  it("preserva PRIME como variante da bateria e não mistura marcas por código", () => {
+    const stock = [{ sku: "prime", model: "[BATERIA] SAMSUNG J7 PRIME", quality: null, price: 46, stockQuantity: 10 }];
+    expect(matchCatalog({ id: "x", code: "", name: "BATERIA SAMSUNG J7", price: 31 }, stock).candidates).toEqual([]);
+    const sameCode = [{ ...stock[0]!, model: "[BATERIA] MOTOROLA JE40 G7" }];
+    expect(matchCatalog({ id: "x", code: "JE40", name: "BATERIA XIAOMI G7", price: 35 }, sameCode).candidates).toEqual([]);
+  });
+
   const catalog: CatalogItem[] = [
     { sku: "screen", model: "SAMSUNG A01", quality: "PREMIER", price: 60, stockQuantity: 10 },
     { sku: "dock", model: "[DOC DE CARGA] SAMSUNG A01", quality: "PREMIER", price: 10, stockQuantity: 10 },
