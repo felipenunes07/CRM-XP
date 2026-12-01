@@ -132,7 +132,7 @@ export function matchCatalog(item: CompetitorItem, catalog: CatalogItem[] | Retu
   const itemBrand = brand(item.name);
   const itemQuality = qualityLabel(item.name);
   const frame = supplierFrame(item.name);
-  const codes = kind === "Bateria" ? (item.code ? [item.code.replace(/[^a-z0-9]/gi, "").toUpperCase()] : batteryCodes(item.name)) : [];
+  const codes = kind === "Bateria" ? [...new Set([...batteryCodes(item.code), ...batteryCodes(item.name)])] : [];
   const found = new Map<string, IndexedItem>();
   const addMatches = (models: string[], includeVariants = true) => {
     for (const model of models) {

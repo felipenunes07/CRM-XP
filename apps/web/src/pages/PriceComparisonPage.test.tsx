@@ -65,6 +65,7 @@ describe("Equivalência de peças", () => {
   it("remove o código da descrição XP para comparar modelos quando não há código de origem", () => {
     const stock = [{ sku: "je40", model: "[BATERIA] MOTOROLA JE40 G7PLAY/ONE", quality: null, price: 43, stockQuantity: 10 }];
     expect(matchCatalog({ id: "x", code: "", name: "BATERIA MOTOROLA G7 PLAY", price: 35 }, stock).candidates).toHaveLength(1);
+    expect(matchCatalog({ id: "x", code: "001234", name: "BATERIA MOTOROLA G7 PLAY", price: 35 }, stock).candidates).toHaveLength(1);
   });
 
   it("preserva PRIME como variante da bateria e não mistura marcas por código", () => {
