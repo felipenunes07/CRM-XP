@@ -807,6 +807,12 @@ export interface CustomerBatteryInsightsResponse {
   ranking: CustomerBatteryInsightListItem[];
 }
 
+export type CustomerInsightProductFamily = "battery" | "doc";
+
+export interface CustomerInsightProductsResponse {
+  products: CustomerAnalyticsResponse["products"];
+}
+
 export interface CustomerDefectSnapshotSourceFile {
   fileName: string;
   sourcePath: string;
