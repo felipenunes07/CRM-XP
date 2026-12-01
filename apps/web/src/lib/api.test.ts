@@ -11,6 +11,18 @@ describe("api request timeouts", () => {
     vi.unstubAllGlobals();
   });
 
+  it("loads battery insights from its own endpoint", async () => {
+    const data = { summary: { batteryQuantity: 70 }, ranking: [] };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(data), {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await api.customerBatteryInsights("token-1")).toEqual(data);
+    expect(fetchMock).toHaveBeenCalledWith("/api/customer-insights/battery", expect.objectContaining({
+      headers: expect.objectContaining({ authorization: "Bearer token-1" }),
+    }));
+  });
+
   it("consulta todas as vendedoras sem enviar seller=undefined e filtra uma vendedora quando selecionada", async () => {
     const fetchMock = vi.fn(async (_url: string | URL | Request) => new Response(JSON.stringify({ items: [] }), {
       status: 200,

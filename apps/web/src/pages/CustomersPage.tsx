@@ -7,6 +7,7 @@ import { useAuth } from "../hooks/useAuth";
 import { api } from "../lib/api";
 import { exportCustomerFinancialWorkbook } from "../lib/customerFinancialExport";
 import { formatCurrency, formatDate, formatDateTime, formatNumber, formatPrecisePercent } from "../lib/format";
+import { CustomerBatteryInsightsTable } from "../components/CustomerBatteryInsightsTable";
 import { CustomerDocInsightsTable } from "../components/CustomerDocInsightsTable";
 import { CreditPaymentSimpleView } from "../components/CreditPaymentSimpleView";
 import { EditCustomerCreditModal } from "../components/EditCustomerCreditModal";
@@ -37,6 +38,12 @@ const viewTabs = [
     label: "Insights DOC",
     helper: "Ranking global de quem mais compra DOC de Carga.",
     title: "Insights de compra de DOC de Carga",
+  },
+  {
+    value: "batteryInsights" as const,
+    label: "Insights Bateria",
+    helper: "Ranking global de quem mais compra baterias.",
+    title: "Insights de compra de baterias",
   },
   {
     value: "creditPayment" as const,
@@ -243,8 +250,8 @@ export function CustomersPage() {
   const requestedView = searchParams.get("view");
 
   useEffect(() => {
-    if (requestedView === "creditPayment" && state.activeView !== "creditPayment") {
-      dispatch({ type: "setView", view: "creditPayment" });
+    if ((requestedView === "creditPayment" || requestedView === "batteryInsights") && state.activeView !== requestedView) {
+      dispatch({ type: "setView", view: requestedView });
     }
   }, [requestedView, state.activeView]);
 
@@ -385,6 +392,12 @@ export function CustomersPage() {
     queryKey: ["customer-doc-insights"],
     queryFn: () => api.customerDocInsights(token!),
     enabled: Boolean(token && state.activeView === "docInsights"),
+  });
+
+  const batteryInsightsQuery = useQuery({
+    queryKey: ["customer-battery-insights"],
+    queryFn: () => api.customerBatteryInsights(token!),
+    enabled: Boolean(token && state.activeView === "batteryInsights"),
   });
 
   const creditOverviewQuery = useQuery({
@@ -772,6 +785,11 @@ export function CustomersPage() {
             Ranking global no historico total da base, considerando como DOC os itens cuja descricao contenha{" "}
             <code>DOC DE CARGA</code>.
           </p>
+        ) : state.activeView === "batteryInsights" ? (
+          <p className="panel-subcopy customers-doc-subcopy">
+            Ranking global no histórico total da base, considerando itens cuja descrição contenha{" "}
+            <code>BATERIA</code>, <code>BAT</code> ou <code>BATTERY</code>.
+          </p>
         ) : state.activeView === "geographic" ? (
           <p className="panel-subcopy">
             Mapa com leitura espacial da carteira, ranking por cidade e filtros de estado para aproximar a experiencia do Power BI.
@@ -844,6 +862,53 @@ export function CustomersPage() {
               </section>
 
               <CustomerDocInsightsTable ranking={docInsightsQuery.data.ranking} />
+            </>
+          ) : null}
+        </>
+      ) : state.activeView === "batteryInsights" ? (
+        <>
+          {batteryInsightsQuery.isLoading ? <div className="page-loading">Carregando insights de baterias...</div> : null}
+          {batteryInsightsQuery.isError ? <div className="page-error">Falha ao carregar os insights de baterias.</div> : null}
+          {batteryInsightsQuery.data ? (
+            <>
+              <section className="stats-grid customers-doc-stats">
+                <StatCard
+                  title="Clientes com bateria"
+                  value={formatNumber(batteryInsightsQuery.data.summary.customersWithBattery)}
+                  helper="Clientes que já compraram bateria ao menos uma vez"
+                  tone="success"
+                />
+                <StatCard
+                  title="Pedidos com bateria"
+                  value={formatNumber(batteryInsightsQuery.data.summary.batteryOrders)}
+                  helper="Pedidos distintos contendo bateria no histórico"
+                />
+                <StatCard
+                  title="Baterias vendidas"
+                  value={formatNumber(batteryInsightsQuery.data.summary.batteryQuantity)}
+                  helper="Quantidade total de unidades vendidas"
+                  tone="warning"
+                />
+                <StatCard
+                  title="Faturamento de baterias"
+                  value={formatCurrency(batteryInsightsQuery.data.summary.batteryRevenue)}
+                  helper="Receita acumulada dessa familia"
+                />
+              </section>
+
+              <section className="panel customers-doc-intro">
+                <div className="panel-header">
+                  <div>
+                    <p className="eyebrow">Ranking Bateria</p>
+                    <h3>Quem mais compra baterias</h3>
+                  </div>
+                </div>
+                <p className="panel-subcopy">
+                  Ordenacao fixa por quantidade de baterias, depois quantidade de pedidos com bateria, faturamento e nome do cliente.
+                </p>
+              </section>
+
+              <CustomerBatteryInsightsTable ranking={batteryInsightsQuery.data.ranking} />
             </>
           ) : null}
         </>

@@ -782,6 +782,31 @@ export interface CustomerDocInsightsResponse {
   ranking: CustomerDocInsightListItem[];
 }
 
+export interface CustomerBatteryInsightSummary {
+  customersWithBattery: number;
+  batteryOrders: number;
+  batteryQuantity: number;
+  batteryRevenue: number;
+}
+
+export interface CustomerBatteryInsightListItem {
+  id: string;
+  customerCode: string;
+  displayName: string;
+  status: CustomerStatus;
+  batteryQuantity: number;
+  batteryOrderCount: number;
+  batteryRevenue: number;
+  lastBatteryPurchaseAt: string | null;
+  state: string | null;
+  city: string | null;
+}
+
+export interface CustomerBatteryInsightsResponse {
+  summary: CustomerBatteryInsightSummary;
+  ranking: CustomerBatteryInsightListItem[];
+}
+
 export interface CustomerDefectSnapshotSourceFile {
   fileName: string;
   sourcePath: string;

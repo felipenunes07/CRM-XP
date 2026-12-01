@@ -22,6 +22,7 @@ import type {
   CustomerDefectOverviewResponse,
   CustomerDefectProductsResponse,
   CustomerDocInsightsResponse,
+  CustomerBatteryInsightsResponse,
   CustomerLabel,
   CustomerNote,
   CustomerNoteOutcome,
@@ -749,6 +750,10 @@ export const api = {
     });
     return request<CustomerListItem[]>(`/api/customers?${search.toString()}`, {}, token);
   },
+  customerBatteryInsights(token: string) {
+    return request<CustomerBatteryInsightsResponse>("/api/customer-insights/battery", {}, token);
+  },
+
   customerDocInsights(token: string) {
     return request<CustomerDocInsightsResponse>("/api/customer-insights/doc", {}, token);
   },

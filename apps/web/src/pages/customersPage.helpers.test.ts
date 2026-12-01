@@ -26,6 +26,8 @@ describe("customersPageReducer", () => {
     });
 
     state = customersPageReducer(state, { type: "setView", view: "docInsights" });
+    state = customersPageReducer(state, { type: "setView", view: "batteryInsights" });
+    expect(state.activeView).toBe("batteryInsights");
     state = customersPageReducer(state, { type: "setView", view: "portfolio" });
 
     expect(state.activeView).toBe("portfolio");
