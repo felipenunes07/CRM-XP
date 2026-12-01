@@ -1,10 +1,11 @@
 import type { CustomerDocInsightListItem } from "@olist-crm/shared";
-import { useState } from "react";
-import { CustomerInsightProductsDialog } from "./CustomerInsightProductsDialog";
+import { Fragment, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { CustomerInsightProductsPanel } from "./CustomerInsightProductsPanel";
 import { formatCurrency, formatDate, formatNumber, statusLabel } from "../lib/format";
 
 export function CustomerDocInsightsTable({ ranking }: { ranking: CustomerDocInsightListItem[] }) {
-  const [selectedCustomer, setSelectedCustomer] = useState<CustomerDocInsightListItem | null>(null);
+  const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null);
   if (!ranking.length) {
     return (
       <div className="panel table-panel empty-panel">
@@ -29,9 +30,11 @@ export function CustomerDocInsightsTable({ ranking }: { ranking: CustomerDocInsi
           </thead>
           <tbody>
             {ranking.map((customer) => (
-              <tr key={customer.id}>
+              <Fragment key={customer.id}>
+              <tr>
                 <td>
-                  <button type="button" className="table-link-button" onClick={() => setSelectedCustomer(customer)} aria-label={`Ver DOCs mais comprados por ${customer.displayName}`}>
+                  <button type="button" className="table-link-button customer-insight-toggle" onClick={() => setExpandedCustomerId((current) => current === customer.id ? null : customer.id)} aria-label={`Ver DOCs mais comprados por ${customer.displayName}`} aria-expanded={expandedCustomerId === customer.id} aria-controls={`customer-doc-products-${customer.id}`}>
+                    {expandedCustomerId === customer.id ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
                     <span className="table-link"><strong>{customer.displayName}</strong><span>{customer.customerCode}</span></span>
                   </button>
                 </td>
@@ -43,11 +46,12 @@ export function CustomerDocInsightsTable({ ranking }: { ranking: CustomerDocInsi
                 <td>{formatCurrency(customer.docRevenue)}</td>
                 <td>{formatDate(customer.lastDocPurchaseAt)}</td>
               </tr>
+              {expandedCustomerId === customer.id ? <tr className="customer-insight-products-row"><td colSpan={6}><CustomerInsightProductsPanel customer={customer} family="doc" /></td></tr> : null}
+              </Fragment>
             ))}
           </tbody>
         </table>
       </div>
-      {selectedCustomer ? <CustomerInsightProductsDialog customer={selectedCustomer} family="doc" onClose={() => setSelectedCustomer(null)} /> : null}
     </div>
   );
 }

@@ -9,6 +9,8 @@ describe("DOC insight customer selection", () => {
       docQuantity: 200, docOrderCount: 3, docRevenue: 2000, lastDocPurchaseAt: "2026-11-30", state: null, city: null,
     }]} />);
     expect(html).toContain('aria-label="Ver DOCs mais comprados por Vini Cell"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-controls="customer-doc-products-customer-1"');
     expect(html).toContain("CL542");
     expect(html).not.toContain('href="/clientes/customer-1"');
   });

@@ -11,6 +11,8 @@ describe("battery insights table", () => {
       lastBatteryPurchaseAt: "2026-11-30", state: null, city: null,
     }]} /></MemoryRouter>);
     expect(html).toContain('aria-label="Ver baterias mais compradas por Vini Cell"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-controls="customer-battery-products-customer-1"');
     expect(html).toContain("Vini Cell");
     expect(html).toContain("CL542");
     expect(html).toContain("2.963");

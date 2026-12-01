@@ -1,7 +1,7 @@
 import type { CustomerBatteryInsightListItem, CustomerStatus } from "@olist-crm/shared";
-import { useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { CustomerInsightProductsDialog } from "./CustomerInsightProductsDialog";
+import { Fragment, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight } from "lucide-react";
+import { CustomerInsightProductsPanel } from "./CustomerInsightProductsPanel";
 import { filterBatteryInsights, type BatteryInsightSort, type BatteryInsightSortKey } from "../lib/customerBatteryInsights";
 import { formatCurrency, formatDate, formatNumber, statusLabel } from "../lib/format";
 
@@ -15,7 +15,7 @@ const columns: Array<{ key: BatteryInsightSortKey; label: string }> = [
 ];
 
 export function CustomerBatteryInsightsTable({ ranking }: { ranking: CustomerBatteryInsightListItem[] }) {
-  const [selectedCustomer, setSelectedCustomer] = useState<CustomerBatteryInsightListItem | null>(null);
+  const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<CustomerStatus | "">("");
   const [sort, setSort] = useState<BatteryInsightSort>({ key: "batteryQuantity", direction: "desc" });
@@ -91,9 +91,11 @@ export function CustomerBatteryInsightsTable({ ranking }: { ranking: CustomerBat
             </thead>
             <tbody>
               {rows.map((customer) => (
-                <tr key={customer.id}>
+                <Fragment key={customer.id}>
+                <tr>
                   <td>
-                    <button type="button" className="table-link-button" onClick={() => setSelectedCustomer(customer)} aria-label={`Ver baterias mais compradas por ${customer.displayName}`}>
+                    <button type="button" className="table-link-button customer-insight-toggle" onClick={() => setExpandedCustomerId((current) => current === customer.id ? null : customer.id)} aria-label={`Ver baterias mais compradas por ${customer.displayName}`} aria-expanded={expandedCustomerId === customer.id} aria-controls={`customer-battery-products-${customer.id}`}>
+                      {expandedCustomerId === customer.id ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
                       <span className="table-link"><strong>{customer.displayName}</strong><span>{customer.customerCode}</span></span>
                     </button>
                   </td>
@@ -105,13 +107,14 @@ export function CustomerBatteryInsightsTable({ ranking }: { ranking: CustomerBat
                   <td>{formatCurrency(customer.batteryRevenue)}</td>
                   <td>{formatDate(customer.lastBatteryPurchaseAt)}</td>
                 </tr>
+                {expandedCustomerId === customer.id ? <tr className="customer-insight-products-row"><td colSpan={6}><CustomerInsightProductsPanel customer={customer} family="battery" /></td></tr> : null}
+                </Fragment>
               ))}
               {!rows.length ? <tr><td colSpan={6} className="empty-state">Nenhum cliente encontrado com esses filtros.</td></tr> : null}
             </tbody>
           </table>
         </div>
       </div>
-      {selectedCustomer ? <CustomerInsightProductsDialog customer={selectedCustomer} family="battery" onClose={() => setSelectedCustomer(null)} /> : null}
     </>
   );
 }
