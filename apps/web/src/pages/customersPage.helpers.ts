@@ -1,4 +1,4 @@
-export type CustomersPageView = "portfolio" | "docInsights" | "creditPayment" | "defectsReturn" | "geographic";
+export type CustomersPageView = "portfolio" | "docInsights" | "batteryInsights" | "creditPayment" | "defectsReturn" | "geographic";
 export type CustomerPortfolioSortBy = "priority" | "faturamento" | "recencia";
 export type CreditKpiFilter = "owing" | "credit_balance" | "unused_credit" | "over_credit" | "";
 export type CreditSortBy = "urgency" | "debt_desc" | "available_desc" | "name";

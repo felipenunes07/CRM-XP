@@ -15,6 +15,7 @@ import {
   updateCustomerLabel,
   getCustomerDetail,
   getCustomerDocInsights,
+  getCustomerBatteryInsights,
   listCustomerLabels,
   listCustomers,
   previewSegment,
@@ -1479,6 +1480,14 @@ export function createApp() {
   app.get("/api/customer-insights/doc", async (_request, response, next) => {
     try {
       response.json(await getCustomerDocInsights());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/customer-insights/battery", requirePermission("commercial.customers.view"), async (_request, response, next) => {
+    try {
+      response.json(await getCustomerBatteryInsights());
     } catch (error) {
       next(error);
     }

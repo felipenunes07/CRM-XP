@@ -3,6 +3,8 @@ import {
   AMBASSADOR_LABEL_NAME,
 } from "@olist-crm/shared";
 import type {
+  CustomerBatteryInsightListItem,
+  CustomerBatteryInsightsResponse,
   CustomerDocInsightListItem,
   CustomerDocInsightsResponse,
   CustomerLabel,
@@ -24,6 +26,7 @@ function normalizeLabelName(value: string) {
 
 export const AMBASSADOR_LABEL_NORMALIZED_NAME = normalizeLabelName(AMBASSADOR_LABEL_NAME);
 const DOC_ITEM_DESCRIPTION_FILTER = "%DOC DE CARGA%";
+const BATTERY_ITEM_DESCRIPTION_FILTER = String.raw`\m(BATERIAS?|BATTERY|BAT)\M`;
 const CUSTOMER_TREND_MONTHS = 24;
 
 function mapInsightTags(value: unknown): InsightTag[] {
@@ -118,6 +121,21 @@ function mapCustomerDocInsightRow(row: Record<string, unknown>): CustomerDocInsi
     docOrderCount: Number(row.doc_order_count ?? 0),
     docRevenue: Number(row.doc_revenue ?? 0),
     lastDocPurchaseAt: row.last_doc_purchase_at ? String(row.last_doc_purchase_at) : null,
+    state: row.state ? String(row.state) : null,
+    city: row.city ? String(row.city) : null,
+  };
+}
+
+function mapCustomerBatteryInsightRow(row: Record<string, unknown>): CustomerBatteryInsightListItem {
+  return {
+    id: String(row.customer_id),
+    customerCode: String(row.customer_code ?? ""),
+    displayName: String(row.display_name ?? ""),
+    status: String(row.status ?? "INACTIVE") as CustomerBatteryInsightListItem["status"],
+    batteryQuantity: Number(row.battery_quantity ?? 0),
+    batteryOrderCount: Number(row.battery_order_count ?? 0),
+    batteryRevenue: Number(row.battery_revenue ?? 0),
+    lastBatteryPurchaseAt: row.last_battery_purchase_at ? String(row.last_battery_purchase_at) : null,
     state: row.state ? String(row.state) : null,
     city: row.city ? String(row.city) : null,
   };
@@ -483,6 +501,84 @@ export async function getCustomerDocInsights(limit = 120): Promise<CustomerDocIn
       docRevenue: Number(summary.doc_revenue ?? 0),
     },
     ranking: sortCustomerDocInsights(rankingResult.rows.map((row) => mapCustomerDocInsightRow(row))),
+  };
+}
+
+export async function getCustomerBatteryInsights(limit = 120): Promise<CustomerBatteryInsightsResponse> {
+  const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 120) : 120;
+  const cteSql = `
+    WITH battery_customer_totals AS (
+      SELECT
+        o.customer_id,
+        c.customer_code,
+        COALESCE(NULLIF(s.display_name, ''), c.display_name) AS display_name,
+        COALESCE(s.status, 'INACTIVE') AS status,
+        COALESCE(SUM(oi.quantity), 0)::numeric(14,2) AS battery_quantity,
+        COUNT(DISTINCT o.id)::int AS battery_order_count,
+        COALESCE(SUM(oi.line_total), 0)::numeric(14,2) AS battery_revenue,
+        MAX(o.order_date)::date::text AS last_battery_purchase_at,
+        s.state,
+        s.city
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      JOIN customers c ON c.id = o.customer_id
+      LEFT JOIN customer_snapshot s ON s.customer_id = o.customer_id
+      WHERE oi.item_description ~* $1
+      GROUP BY
+        o.customer_id,
+        c.customer_code,
+        COALESCE(NULLIF(s.display_name, ''), c.display_name),
+        COALESCE(s.status, 'INACTIVE'),
+        s.state,
+        s.city
+    )
+  `;
+
+  const [summaryResult, rankingResult] = await Promise.all([
+    pool.query(
+      `
+        ${cteSql}
+        SELECT
+          COUNT(*)::int AS customers_with_battery,
+          COALESCE(SUM(battery_order_count), 0)::int AS battery_orders,
+          COALESCE(SUM(battery_quantity), 0)::numeric(14,2) AS battery_quantity,
+          COALESCE(SUM(battery_revenue), 0)::numeric(14,2) AS battery_revenue
+        FROM battery_customer_totals
+      `,
+      [BATTERY_ITEM_DESCRIPTION_FILTER],
+    ),
+    pool.query(
+      `
+        ${cteSql}
+        SELECT
+          customer_id,
+          customer_code,
+          display_name,
+          status,
+          battery_quantity,
+          battery_order_count,
+          battery_revenue,
+          last_battery_purchase_at,
+          state,
+          city
+        FROM battery_customer_totals
+        ORDER BY battery_quantity DESC, battery_order_count DESC, battery_revenue DESC, display_name ASC, customer_id ASC
+        LIMIT $2
+      `,
+      [BATTERY_ITEM_DESCRIPTION_FILTER, safeLimit],
+    ),
+  ]);
+
+  const summary = summaryResult.rows[0] ?? {};
+
+  return {
+    summary: {
+      customersWithBattery: Number(summary.customers_with_battery ?? 0),
+      batteryOrders: Number(summary.battery_orders ?? 0),
+      batteryQuantity: Number(summary.battery_quantity ?? 0),
+      batteryRevenue: Number(summary.battery_revenue ?? 0),
+    },
+    ranking: rankingResult.rows.map((row) => mapCustomerBatteryInsightRow(row)),
   };
 }
 
