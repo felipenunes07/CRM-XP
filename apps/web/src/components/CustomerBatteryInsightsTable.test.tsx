@@ -17,6 +17,13 @@ describe("battery insights table", () => {
     expect(html).toContain("22.840,48");
     expect(html).toContain("30/11/2026");
     expect(html).toContain("Pedidos com bateria");
+    expect(html).toContain("Filtros do ranking de baterias");
+    expect(html).toContain('placeholder="Nome ou código"');
+    expect(html).toContain('<option value="ATTENTION">Em atenção</option>');
+    expect(html).toContain('<option value="INACTIVE">Inativos</option>');
+    expect(html).toContain('aria-sort="descending"');
+    expect(html).toContain("Crescente");
+    expect(html).toContain("Decrescente");
   });
 
   it("explains when there are no battery purchases", () => {
