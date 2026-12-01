@@ -7,7 +7,7 @@ import { getCustomerBatteryInsights } from "./customerService.js";
 beforeEach(() => queryMock.mockReset());
 
 describe("battery purchase insights", () => {
-  it("maps totals and ranks by units before limiting, independently of revenue", async () => {
+  it("maps totals and returns the complete ranking for filtering and ordering", async () => {
     queryMock.mockResolvedValueOnce({ rows: [{
       customers_with_battery: "150", battery_orders: "900",
       battery_quantity: "14000", battery_revenue: "180000.50",
@@ -35,8 +35,9 @@ describe("battery purchase insights", () => {
     expect(summarySql).toContain("COUNT(DISTINCT o.id)");
     expect(summarySql).toContain("oi.item_description ~* $1");
     expect(summaryParams).toEqual([String.raw`\m(BATERIAS?|BATTERY|BAT)\M`]);
-    expect(rankingParams).toEqual([...summaryParams, 120]);
-    expect(rankingSql).toMatch(/ORDER BY battery_quantity DESC, battery_order_count DESC, battery_revenue DESC, display_name ASC, customer_id ASC\s+LIMIT \$2/);
+    expect(rankingParams).toEqual(summaryParams);
+    expect(rankingSql).toContain("ORDER BY battery_quantity DESC, battery_order_count DESC, battery_revenue DESC, display_name ASC, customer_id ASC");
+    expect(rankingSql).not.toContain("LIMIT");
   });
 
   it("returns zero totals and an empty ranking when there are no battery purchases", async () => {

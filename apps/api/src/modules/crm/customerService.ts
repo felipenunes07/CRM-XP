@@ -504,8 +504,7 @@ export async function getCustomerDocInsights(limit = 120): Promise<CustomerDocIn
   };
 }
 
-export async function getCustomerBatteryInsights(limit = 120): Promise<CustomerBatteryInsightsResponse> {
-  const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 120) : 120;
+export async function getCustomerBatteryInsights(): Promise<CustomerBatteryInsightsResponse> {
   const cteSql = `
     WITH battery_customer_totals AS (
       SELECT
@@ -563,9 +562,8 @@ export async function getCustomerBatteryInsights(limit = 120): Promise<CustomerB
           city
         FROM battery_customer_totals
         ORDER BY battery_quantity DESC, battery_order_count DESC, battery_revenue DESC, display_name ASC, customer_id ASC
-        LIMIT $2
       `,
-      [BATTERY_ITEM_DESCRIPTION_FILTER, safeLimit],
+      [BATTERY_ITEM_DESCRIPTION_FILTER],
     ),
   ]);
 

@@ -904,7 +904,7 @@ export function CustomersPage() {
                   </div>
                 </div>
                 <p className="panel-subcopy">
-                  Ordenacao fixa por quantidade de baterias, depois quantidade de pedidos com bateria, faturamento e nome do cliente.
+                  Filtre por cliente ou status e altere a ordem pelos campos abaixo ou clicando nos títulos das colunas.
                 </p>
               </section>
 
