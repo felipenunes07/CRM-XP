@@ -10,6 +10,7 @@ O importador reconhece a assinatura `MEGAFOX Bateria` em A1 e os títulos MI, MO
 - Manter códigos em campo separado do modelo. Códigos iguais podem ter preços diferentes; preservar as ofertas e a célula original de cada uma.
 - Não inventar preço, qualidade ou compatibilidade. Descrições duvidosas permanecem como recebidas. O código BL-49JX no bloco MI fica sem marca inferida.
 - Na comparação de baterias, priorizar código idêntico e marca compatível. Dois códigos explícitos diferentes não são equivalentes só por compartilhar o celular. Sem código, usar modelo e variante; PRIME faz parte do modelo da bateria.
+- A comparação usa a tabela **XP +0**: o catálogo recebido do estoque está na tabela +5, então remover R$ 5 uma única vez na entrada da comparação. Tela, filtros, diferenças e Excel usam esse mesmo valor. Exemplo BL270: estoque 46, comparação 41, LZH 38, diferença 3. A transformação pertence à comparação e não altera a fonte do estoque nem as tabelas dos concorrentes.
 
 Arquivo recebido em 01/12/2026: 276 ofertas com preço (72 + 80 + 49 + 75 nos quatro blocos). Controle de soma dos preços unitários: 13.785; é uma conferência de extração, não um valor de estoque ou compra. M85:O85 tem EB-BA530ABE / A530 sem preço e não é importado. BL-49JX tem preços 41 e 43; EB-BA336ABY tem 45 e 38. Esses valores são preservados.
 

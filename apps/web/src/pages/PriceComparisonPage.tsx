@@ -6,7 +6,7 @@ import { parsePriceRows, type PriceSupplier } from "@olist-crm/shared";
 import { useAuth } from "../hooks/useAuth";
 import { api } from "../lib/api";
 import { formatCurrency, formatNumber } from "../lib/format";
-import { compareCatalogItem, comparisonNote, compatibleFrame, hasFrame, supplierFrame, indexCatalog, normalise, type CatalogItem, type CompetitorItem, type MissingReason, type PartKind } from "./priceComparison.helpers";
+import { compareCatalogItem, comparisonCatalog, comparisonNote, compatibleFrame, hasFrame, supplierFrame, indexCatalog, normalise, type CatalogItem, type CompetitorItem, type MissingReason, type PartKind } from "./priceComparison.helpers";
 
 type Filter = "all" | "above" | "better" | "matched" | "missing" | "unavailable";
 const defaultSuppliers: PriceSupplier[] = [
@@ -74,7 +74,7 @@ export function PriceComparisonPage() {
   const [visibleCount, setVisibleCount] = useState(20);
   const [error, setError] = useState("");
   const catalogQuery = useQuery({ queryKey: ["inventory-price-catalog"], queryFn: () => api.inventoryPriceCatalog(token!), enabled: Boolean(token) });
-  const catalog = catalogQuery.data?.items ?? [];
+  const catalog = useMemo(() => comparisonCatalog(catalogQuery.data?.items ?? []), [catalogQuery.data?.items]);
   const active = suppliers.find((supplier) => supplier.id === activeId) ?? suppliers[0]!;
   const snapshotsQuery = useQuery({ queryKey: ["price-snapshots", token, active.id], queryFn: () => api.priceSnapshots(token!, active.id), enabled: Boolean(token) });
   const snapshots = snapshotsQuery.data?.snapshots ?? [];
@@ -154,7 +154,7 @@ export function PriceComparisonPage() {
     const data = visible.flatMap((row) => (row.candidates.length ? row.candidates : [null]).map((xp) => ({
       Fornecedor: active.name, "Data da tabela": version?.capturedAt ?? "", Código: row.item.code, Produto: row.item.name,
       "Preço fornecedor": row.item.price, "SKU XP": xp?.sku ?? "", "Produto XP": xp?.model ?? "", "Qualidade XP": xp?.quality ?? "",
-      "Estoque XP": xp?.stockQuantity ?? "", "Preço XP": xp?.price ?? "", "Diferença XP - fornecedor": xp ? Number((xp.price - row.item.price).toFixed(2)) : "",
+      "Estoque XP": xp?.stockQuantity ?? "", "Preço XP (+0)": xp?.price ?? "", "Diferença XP (+0) - fornecedor": xp ? Number((xp.price - row.item.price).toFixed(2)) : "",
       Observação: xp ? comparisonNote(row.item, xp) : row.missingReason ? missingLabels[row.missingReason] : "",
     })));
     const book = XLSX.utils.book_new();
@@ -231,9 +231,9 @@ export function PriceComparisonPage() {
         <div className="comparison-filters" aria-label="Situação dos preços">{filters.map(({ id, label }) => <button type="button" key={id} aria-pressed={filter === id} className={`comparison-filter ${id}`} onClick={() => setFilter(id)}>{label}<b>{formatNumber(rows.filter((row) => inFilter(row, id)).length)}</b></button>)}</div>
         {filter === "missing" && items.length && !catalogQuery.isLoading && !catalogQuery.isError ? <div className="comparison-missing-breakdown" aria-label="Motivos sem equivalente XP">{(Object.entries(missingLabels) as [MissingReason, string][]).filter(([reason]) => reason !== "out-of-stock").map(([reason, label]) => <span key={reason}>{label} <b>{formatNumber(missingCounts[reason])}</b></span>)}</div> : null}
 
-        {!items.length ? <div className="comparison-empty"><FileUp size={28} /><h3>Adicione a tabela de {active.name}</h3><p>Importe Excel ou CSV com produto e preço.<br />Para outra empresa, use “Adicionar concorrente”.</p><button type="button" className="comparison-primary" disabled={isImporting} onClick={() => fileInput.current?.click()}>Selecionar planilha</button></div> : catalogQuery.isLoading ? <div className="comparison-empty" role="status">Carregando os preços XP…</div> : <div className="comparison-table-scroll" role="region" aria-label="Comparação de preços com rolagem contínua"><table className="comparison-table"><thead><tr><th>Produto · {active.name}</th><th>Opções XP · todas as qualidades</th><th>{active.name}</th><th>Preço XP</th><th>Diferença</th></tr></thead><tbody>{visible.slice(0, visibleCount).map((row) => <PriceComparisonRows key={row.item.id} row={row} inStockOnly={inStockOnly} supplierName={active.name} onHistory={setHistoryItem} />)}{!visible.length ? <tr><td colSpan={5} className="comparison-no-results">Nenhum produto neste filtro. Ajuste a busca ou selecione “Todos”.</td></tr> : null}</tbody></table></div>}
+        {!items.length ? <div className="comparison-empty"><FileUp size={28} /><h3>Adicione a tabela de {active.name}</h3><p>Importe Excel ou CSV com produto e preço.<br />Para outra empresa, use “Adicionar concorrente”.</p><button type="button" className="comparison-primary" disabled={isImporting} onClick={() => fileInput.current?.click()}>Selecionar planilha</button></div> : catalogQuery.isLoading ? <div className="comparison-empty" role="status">Carregando os preços XP…</div> : <div className="comparison-table-scroll" role="region" aria-label="Comparação de preços com rolagem contínua"><table className="comparison-table"><thead><tr><th>Produto · {active.name}</th><th>Opções XP · todas as qualidades</th><th>{active.name}</th><th>Preço XP (+0)</th><th>Diferença</th></tr></thead><tbody>{visible.slice(0, visibleCount).map((row) => <PriceComparisonRows key={row.item.id} row={row} inStockOnly={inStockOnly} supplierName={active.name} onHistory={setHistoryItem} />)}{!visible.length ? <tr><td colSpan={5} className="comparison-no-results">Nenhum produto neste filtro. Ajuste a busca ou selecione “Todos”.</td></tr> : null}</tbody></table></div>}
         {historyItem ? <dialog ref={historyDialog} onCancel={() => setHistoryItem(null)} className="comparison-product-history" aria-label="Histórico do produto"><div><h3>Histórico · {historyItem.name}</h3><button type="button" aria-label="Fechar histórico" onClick={() => setHistoryItem(null)}><X size={16} /></button></div><p>Mesmo código do fornecedor; em arquivos sem código, usamos a descrição igual. Cada preço é o observado na data da coleta.</p>{historyQuery.isLoading ? <p role="status">Carregando histórico…</p> : historyQuery.isError ? <p role="alert">Não foi possível carregar o histórico.</p> : <table><thead><tr><th>Coleta</th><th>Preço</th><th>Arquivo</th></tr></thead><tbody>{historyQuery.data?.points.map((point, index) => <tr key={`${point.snapshotId}-${index}`}><td>{dateLabel(point.capturedAt)}</td><td>{formatCurrency(point.price)}</td><td>{point.fileName}</td></tr>)}</tbody></table>}</dialog> : null}
-        <footer className="comparison-footer"><span role="status">{items.length ? `${formatNumber(displayedCount)} de ${formatNumber(visible.length)} produtos${displayedCount < visible.length ? " · role para ver mais" : " · todos carregados"}` : "Cada concorrente tem sua própria tabela."}</span><small>Diferença = preço XP menos preço da {active.name}. Cada qualidade XP tem seu próprio resultado. Tabelas salvas no histórico. Preços XP refletem o catálogo atual.</small></footer>
+        <footer className="comparison-footer"><span role="status">{items.length ? `${formatNumber(displayedCount)} de ${formatNumber(visible.length)} produtos${displayedCount < visible.length ? " · role para ver mais" : " · todos carregados"}` : "Cada concorrente tem sua própria tabela."}</span><small>Diferença = preço XP (+0) menos preço da {active.name}. Cada qualidade XP tem seu próprio resultado. Tabelas salvas no histórico. Comparação pela tabela XP +0.</small></footer>
       </div>
     </section>
   </div>;
