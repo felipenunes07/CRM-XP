@@ -2,6 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, API_REQUEST_TIMEOUT_MS } from "./api";
 
 describe("api request timeouts", () => {
+  it("consulta preços XP sem cache do navegador para recalcular análises antigas", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ snapshot: null, items: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await api.inventoryPriceCatalog("token-1");
+    expect(fetchMock).toHaveBeenCalledWith("/api/inventory/price-catalog", expect.objectContaining({ cache: "no-store" }));
+  });
   beforeEach(() => {
     vi.useFakeTimers();
   });

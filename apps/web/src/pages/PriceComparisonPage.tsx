@@ -9,6 +9,10 @@ import { formatCurrency, formatNumber } from "../lib/format";
 import { compareCatalogItem, comparisonCatalog, comparisonNote, compatibleFrame, hasFrame, supplierFrame, indexCatalog, normalise, type CatalogItem, type CompetitorItem, type MissingReason, type PartKind } from "./priceComparison.helpers";
 
 type Filter = "all" | "above" | "better" | "matched" | "missing" | "unavailable";
+const kindOptions: Array<{ value: PartKind | "all"; label: string }> = [
+  { value: "all", label: "Todas" }, { value: "Frontal", label: "Telas" }, { value: "Bateria", label: "Baterias" },
+  { value: "Dock de carga", label: "Dock de carga" }, { value: "Outras peças", label: "Outras peças" },
+];
 const defaultSuppliers: PriceSupplier[] = [
   { id: "uuf", name: "UUF", sourceKind: "upload", sourceUrl: null },
   { id: "fff", name: "FFF", sourceKind: "fff", sourceUrl: "https://fffpecas.com.br" },
@@ -73,7 +77,7 @@ export function PriceComparisonPage() {
   const [search, setSearch] = useState("");
   const [visibleCount, setVisibleCount] = useState(20);
   const [error, setError] = useState("");
-  const catalogQuery = useQuery({ queryKey: ["inventory-price-catalog"], queryFn: () => api.inventoryPriceCatalog(token!), enabled: Boolean(token) });
+  const catalogQuery = useQuery({ queryKey: ["inventory-price-catalog", token], queryFn: () => api.inventoryPriceCatalog(token!), enabled: Boolean(token), staleTime: 0, refetchOnMount: "always" });
   const catalog = useMemo(() => comparisonCatalog(catalogQuery.data?.items ?? []), [catalogQuery.data?.items]);
   const active = suppliers.find((supplier) => supplier.id === activeId) ?? suppliers[0]!;
   const snapshotsQuery = useQuery({ queryKey: ["price-snapshots", token, active.id], queryFn: () => api.priceSnapshots(token!, active.id), enabled: Boolean(token) });
@@ -97,7 +101,8 @@ export function PriceComparisonPage() {
 
   const matches = useMemo(() => items.map((item) => compareCatalogItem(item, catalogIndex, fullCatalogIndex)), [items, catalogIndex, fullCatalogIndex]);
   const rows = matches;
-  const missingCounts = rows.reduce((counts, row) => {
+  const scopedRows = rows.filter((row) => (kind === "all" || row.kind === kind) && normalise(`${row.item.name} ${row.item.code} ${row.candidates.map((xp) => `${xp.model} ${xp.quality ?? ""} ${xp.sku}`).join(" ")}`).includes(normalise(search)));
+  const missingCounts = scopedRows.reduce((counts, row) => {
     if (row.missingReason) counts[row.missingReason]++;
     return counts;
   }, { "out-of-stock": 0, frame: 0, brand: 0, code: 0, model: 0 } as Record<MissingReason, number>);
@@ -106,9 +111,8 @@ export function PriceComparisonPage() {
     { id: "matched", label: "Tem equivalente XP" }, { id: "unavailable", label: "Equivalente sem estoque" }, { id: "missing", label: "Sem equivalente XP" },
   ];
   const inFilter = (row: typeof rows[number], value: Filter) => value === "all" || (value === "matched" && row.totalCandidates > 0) || (value === "unavailable" && row.totalCandidates > 0 && !row.candidates.some((xp) => xp.stockQuantity > 0)) || (value === "missing" && row.totalCandidates === 0) || (value === "above" && row.candidates.some((xp) => xp.price > row.item.price)) || (value === "better" && row.candidates.some((xp) => xp.price <= row.item.price));
-  const visible = rows.filter((row) => inFilter(row, filter) && (kind === "all" || row.kind === kind) && normalise(`${row.item.name} ${row.item.code} ${row.candidates.map((xp) => `${xp.model} ${xp.quality ?? ""} ${xp.sku}`).join(" ")}`).includes(normalise(search)));
+  const visible = scopedRows.filter((row) => inFilter(row, filter));
   const displayedCount = Math.min(visibleCount, visible.length);
-  const kinds: PartKind[] = ["Frontal", "Dock de carga", "Bateria", "Outras peças"];
   useEffect(() => {
     if (visibleCount >= visible.length) return;
     const loadMore = () => {
@@ -156,10 +160,11 @@ export function PriceComparisonPage() {
       "Preço fornecedor": row.item.price, "SKU XP": xp?.sku ?? "", "Produto XP": xp?.model ?? "", "Qualidade XP": xp?.quality ?? "",
       "Estoque XP": xp?.stockQuantity ?? "", "Preço XP (+0)": xp?.price ?? "", "Diferença XP (+0) - fornecedor": xp ? Number((xp.price - row.item.price).toFixed(2)) : "",
       Observação: xp ? comparisonNote(row.item, xp) : row.missingReason ? missingLabels[row.missingReason] : "",
+      "Consulta dos preços XP": catalogQuery.dataUpdatedAt ? new Date(catalogQuery.dataUpdatedAt).toISOString() : "",
     })));
     const book = XLSX.utils.book_new();
     const sheet = XLSX.utils.json_to_sheet(data);
-    sheet["!cols"] = [14, 28, 16, 65, 20, 16, 65, 22, 16, 20, 25, 80].map((wch) => ({ wch }));
+    sheet["!cols"] = [14, 28, 16, 65, 20, 16, 65, 22, 16, 20, 25, 80, 28].map((wch) => ({ wch }));
     if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] };
     for (let row = 1; row <= data.length; row++) {
       for (const column of [4, 9, 10]) {
@@ -213,22 +218,24 @@ export function PriceComparisonPage() {
         <div className="comparison-history-toolbar">
           <label>Histórico de tabelas <select aria-label="Versão da tabela" value={versionId} onChange={(event) => setSelectedVersion({ supplierId: active.id, id: event.target.value })}><option value="" disabled>Sem importações</option>{snapshots.map((snapshot) => <option key={snapshot.id} value={snapshot.id}>{dateLabel(snapshot.capturedAt)} · {snapshot.fileName} · {snapshot.itemCount} itens</option>)}</select></label>
           <button type="button" disabled={!versionId} onClick={() => void downloadOriginal()}><Download size={14} />Arquivo original</button>
-          <button type="button" disabled={!items.length || catalogQuery.isError || catalogQuery.isLoading} onClick={exportComparison}><Download size={14} />Exportar comparação Excel</button>
+          <button type="button" disabled={!items.length || catalogQuery.isError || catalogQuery.isFetching || catalogQuery.isLoading} onClick={exportComparison}><Download size={14} />Exportar comparação Excel</button>
           {active.sourceKind !== "upload" ? <><a href={active.sourceUrl ?? "#"} target="_blank" rel="noreferrer">Abrir fonte</a><button type="button" disabled={isImporting || !active.autoSync} onClick={() => void syncSource()}><RefreshCw size={14} />{isImporting ? "Atualizando…" : "Coletar agora"}</button></> : null}
+          <button type="button" disabled={!token || catalogQuery.isFetching} aria-busy={catalogQuery.isFetching} onClick={() => void catalogQuery.refetch()}><RefreshCw size={14} />{catalogQuery.isFetching ? "Atualizando XP…" : "Atualizar preços XP"}</button>
         </div>
         <p className="comparison-schedule">{!active.autoSync ? "Importe uma nova planilha a cada semana ou mês. Cada envio fica salvo no histórico." : `Coleta automática a cada 7 dias pelo servidor. Última coleta válida: ${active.lastSuccessAt ? dateLabel(active.lastSuccessAt) : "ainda não realizada"}.`}</p>
+        <p className="comparison-schedule comparison-xp-status" role="status">{catalogQuery.isFetching ? "Consultando os preços XP atuais…" : catalogQuery.dataUpdatedAt ? `Última consulta XP (+0): ${dateLabel(new Date(catalogQuery.dataUpdatedAt).toISOString())}.` : "Preços XP ainda não consultados."} Atualizar preços XP recalcula a tabela selecionada, inclusive versões antigas.</p>
         {active.lastError ? <div role="alert" className="comparison-alert">{active.lastError} A última tabela válida foi preservada. Você também pode importar o Excel.</div> : null}
         {suppliersQuery.isError || snapshotsQuery.isError || versionQuery.isError ? <div role="alert" className="comparison-alert">Não foi possível carregar o histórico salvo. Recarregue para tentar novamente.</div> : null}
         {suppliersQuery.isLoading || snapshotsQuery.isLoading || (versionId && versionQuery.isLoading) ? <p role="status" className="comparison-schedule">Carregando tabelas salvas…</p> : null}
         {error ? <div role="alert" className="comparison-alert"><AlertTriangle size={16} />{error}</div> : null}
         {catalogQuery.isError ? <div role="alert" className="comparison-alert">Não foi possível carregar o estoque XP.<button onClick={() => void catalogQuery.refetch()}>Tentar novamente</button></div> : null}
+        <div className="comparison-filters comparison-kind-filters" role="group" aria-label="Tipo de peça"><strong>Filtrar produtos</strong>{kindOptions.map(({ value, label }) => <button type="button" key={value} className="comparison-filter" aria-pressed={kind === value} onClick={() => setKind(value)}>{label}<b>{formatNumber(rows.filter(row => value === "all" || row.kind === value).length)}</b></button>)}</div>
         <div className="comparison-toolbar">
           <label className="comparison-search"><Search size={16} /><input aria-label="Buscar modelo ou código" placeholder="Buscar modelo ou código" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-          <select aria-label="Tipo de peça" value={kind} onChange={(event) => setKind(event.target.value as PartKind | "all")}><option value="all">Todas as peças</option>{kinds.map((value) => <option key={value}>{value}</option>)}</select>
           <label className="comparison-stock-filter"><input aria-label="Somente peças em estoque" type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} />Somente peças em estoque</label>
           <span className="comparison-availability">Aro informado respeitado · Mais semelhantes primeiro</span>
         </div>
-        <div className="comparison-filters" aria-label="Situação dos preços">{filters.map(({ id, label }) => <button type="button" key={id} aria-pressed={filter === id} className={`comparison-filter ${id}`} onClick={() => setFilter(id)}>{label}<b>{formatNumber(rows.filter((row) => inFilter(row, id)).length)}</b></button>)}</div>
+        <div className="comparison-filters" aria-label="Situação dos preços">{filters.map(({ id, label }) => <button type="button" key={id} aria-pressed={filter === id} className={`comparison-filter ${id}`} onClick={() => setFilter(id)}>{label}<b>{formatNumber(scopedRows.filter((row) => inFilter(row, id)).length)}</b></button>)}</div>
         {filter === "missing" && items.length && !catalogQuery.isLoading && !catalogQuery.isError ? <div className="comparison-missing-breakdown" aria-label="Motivos sem equivalente XP">{(Object.entries(missingLabels) as [MissingReason, string][]).filter(([reason]) => reason !== "out-of-stock").map(([reason, label]) => <span key={reason}>{label} <b>{formatNumber(missingCounts[reason])}</b></span>)}</div> : null}
 
         {!items.length ? <div className="comparison-empty"><FileUp size={28} /><h3>Adicione a tabela de {active.name}</h3><p>Importe Excel ou CSV com produto e preço.<br />Para outra empresa, use “Adicionar concorrente”.</p><button type="button" className="comparison-primary" disabled={isImporting} onClick={() => fileInput.current?.click()}>Selecionar planilha</button></div> : catalogQuery.isLoading ? <div className="comparison-empty" role="status">Carregando os preços XP…</div> : <div className="comparison-table-scroll" role="region" aria-label="Comparação de preços com rolagem contínua"><table className="comparison-table"><thead><tr><th>Produto · {active.name}</th><th>Opções XP · todas as qualidades</th><th>{active.name}</th><th>Preço XP (+0)</th><th>Diferença</th></tr></thead><tbody>{visible.slice(0, visibleCount).map((row) => <PriceComparisonRows key={row.item.id} row={row} inStockOnly={inStockOnly} supplierName={active.name} onHistory={setHistoryItem} />)}{!visible.length ? <tr><td colSpan={5} className="comparison-no-results">Nenhum produto neste filtro. Ajuste a busca ou selecione “Todos”.</td></tr> : null}</tbody></table></div>}

@@ -865,7 +865,7 @@ export const api = {
   inventoryPriceCatalog(token: string) {
     return request<{ snapshot: InventorySnapshotMeta | null; items: Array<{ sku: string; model: string; quality: string | null; price: number; stockQuantity: number }> }>(
       "/api/inventory/price-catalog",
-      {},
+      { cache: "no-store" },
       token,
     );
   },
