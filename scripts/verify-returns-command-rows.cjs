@@ -38,7 +38,7 @@ async function call(route,input,method=input?'POST':'GET'){const r=await fetch(b
   d=await call('/'+d.id);assert.equal(d.execution.resolutions.length,3);assert.equal(new Set(d.execution.resolutions.map(r=>r.itemId)).size,3);
   await page.screenshot({path:path.join(output,'02-linhas-confirmadas.png'),fullPage:false});
   await page.setViewportSize({width:390,height:844});
-  for(const view of ['fabrica','saldos','transicao']){await page.goto(front+'/trocas?visao='+view);await page.getByRole('heading',{name:'Trocas',exact:true}).waitFor();await page.waitForTimeout(350);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow in '+view);}
+  for(const view of ['fabricas','saldos','transicao']){await page.goto(front+'/trocas?visao='+view);await page.getByRole('table',{name:view==='fabricas'?'Envios por fábrica':view==='saldos'?'Carteira de créditos':'Conferência da migração',exact:true}).waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow in '+view);}
   assert.deepEqual(errors,[]);const result={checkedAt:new Date().toISOString(),caseId:d.id,multipleCommandRows:true,lostReplyReplayedAfterReload:true,unchangedRequestIdAndPayload:true,unsavedSecondRowPreserved:true,concurrentChangeRejected:true,explicitRefreshPreservedDraft:true,noDuplicateFacts:true,factoryWalletMigrationMobileNoOverflow:true,errors};await fs.writeFile(path.join(output,'result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
  }catch(error){await page.screenshot({path:path.join(output,'failure.png'),fullPage:true});throw error;}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
