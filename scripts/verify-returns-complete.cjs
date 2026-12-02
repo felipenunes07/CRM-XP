@@ -58,7 +58,7 @@ for(const url of [front,backend])assert(['127.0.0.1','localhost'].includes(new U
 await page.getByRole('button',{name:operationButtons[op],exact:true}).click();
    const form=page.getByRole('form',{name:operationTitles[op],exact:true});await fill(form);
    const response=page.waitForResponse(r=>r.url().includes('/execution/'+op)&&r.request().method()==='POST');
-   await form.getByRole('button',{name:'Confirmar registro',exact:true}).click();const result=await response;const data=await result.json();assert.equal(result.status(),200,data.message);await form.waitFor({state:'hidden'});return data;
+   await form.getByRole('button',{name:'Salvar linha',exact:true}).click();const result=await response;const data=await result.json();assert.equal(result.status(),200,data.message);await page.getByText('Linha salva no protocolo',{exact:true}).first().waitFor();await page.getByRole('button',{name:'Fechar lançamentos',exact:true}).click();return data;
   }
   async function factoryResult(id,quantity,decision,compensation,label){
    return operation('factory_result',async form=>{
