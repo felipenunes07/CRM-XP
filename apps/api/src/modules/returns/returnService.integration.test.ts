@@ -1,3 +1,6 @@
+import {createHash} from 'node:crypto';
+import {automaticallyReconcileReturnLegacy} from './returnLegacyMigrationService.js';
+import {returnLegacyMigrationReview} from '../../db/returnLegacyMigrationReview.js';
 import {returnFinanceProjectionMigration} from '../../db/returnFinanceProjectionMigration.js';
 import express from "express";
 import fs from 'node:fs';
@@ -134,6 +137,7 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
     await pool.query(returnOperationsMigration);
     await pool.query(returnFinanceMigration);
     await pool.query(returnFinanceProjectionMigration);
+    await pool.query(returnLegacyMigrationReview);
   });
   beforeEach(async () => {
     await redis.del('crm:customer_credit:overview:v4');
@@ -634,4 +638,64 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
    expect((await post(`/${d.id}/notices/${noticeId}/send`,{})).status).toBe(409);expect(sendWhatsappInstanceTextMessage).not.toHaveBeenCalled();expect((await pool.query('SELECT is_default,assigned_user_id FROM whatsapp_instances WHERE id=$1',[instance])).rows[0]).toEqual({is_default:false,assigned_user_id:null});
    grants=grants.filter(p=>p!=='returns.configure');expect((await post('/notice-sender-access',input)).status).toBe(403);expect((await get('/notice-sender-access')).status).toBe(403);
   });
+  async function migrationFixture(input:Array<Record<string,any>>,payments:Array<{amount:string;number:string;date?:string}>=[]){
+   const revision=crypto.randomUUID(),snapshot=crypto.randomUUID(),code='CL-TESTE';
+   await pool.query(`INSERT INTO return_legacy_revisions(id,source_path,source_file_id,source_revision,source_hash,source_modified_at,row_count,active) VALUES($1,'/LOCAL.xlsx','fixture','revision-migration','hash',NOW(),$2,true)`,[revision,input.length]);
+   await pool.query("INSERT INTO customer_credit_snapshots(id,is_active,source_file_updated_at) VALUES($1,true,'2026-11-30T12:00:00Z')",[snapshot]);
+   for(const p of payments)await pool.query(`INSERT INTO customer_credit_payment_entries(snapshot_id,customer_id,customer_code,payment_key,payment_number,payment_date,amount,payment_type) VALUES($1,$2,$3,$4,$5,$6,$7,'TROCAS')`,[snapshot,customerId,code,'PAY-'+p.number,p.number,p.date??'2026-11-16',p.amount]);
+   const occurrences=new Map<string,number>();let n=0;
+   for(const extra of input){
+    const r={customer:code,name:'Cliente de teste',document:'DEF - CL-TESTE 46300',date:'2026-11-16',sku:'CX156-1',model:'IP-11 LCD',quantity:-1,cents:-5000,note:null,refused:null,category:'Telas',...extra};
+    const raw={A:r.document,B:r.customer?'OK':'',C:r.customer,D:r.date,E:r.quantity,F:r.model,G:r.sku,H:0,I:r.cents/100,J:r.name,K:r.note,L:r.refused,M:r.category,N:r.customer?'OK':'',O:r.sku||0,P:r.cents/100};
+    const fingerprint=createHash('sha256').update(JSON.stringify(raw)).digest('hex'),occurrence=(occurrences.get(fingerprint)??0)+1;occurrences.set(fingerprint,occurrence);
+    await pool.query(`INSERT INTO return_legacy_rows(revision_id,sheet,row_number,fingerprint,anchor,occurrence,document,customer_code,customer_name,occurred_on,sku,description,signed_quantity,amount_cents,raw_status,raw_payload) VALUES($1,'DEFEITOS',$2,$3,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'',$13)`,[revision,++n+1,fingerprint,occurrence,r.document,r.customer,r.name,r.date,r.sku,r.model,r.quantity,r.cents,JSON.stringify(raw)]);
+   }
+   return {revision,snapshot};
+  }
+
+  it('migrates documentary history twice without duplicating source occurrences, pieces or credits',async()=>{
+   grants.push('returns.logistics');await migrationFixture([{}, {}, {document:'DEF - CL-TESTE 46300USED',sku:'USED',model:'坏品抵账表',quantity:0,cents:10000},{document:'DEF -',customer:'',name:'',date:'',sku:'',model:'',quantity:0,cents:0}],[{amount:'100.00',number:'PAY100'}]);
+   const before=(await pool.query('SELECT count(*)::int AS n,sum(amount)::text AS amount FROM customer_credit_payment_entries')).rows[0];
+   const input={requestId:crypto.randomUUID(),revision:'revision-migration'},a=await post('/transition/reconcile',input);expect(a.status,a.body.message).toBe(200);
+   expect((await post('/transition/reconcile',input)).body.runId).toBe(a.body.runId);expect((await post('/transition/reconcile',{...input,requestId:crypto.randomUUID()})).body.runId).toBe(a.body.runId);
+   const page=(await get('/transition')).body;expect(page.reconciliation.counts).toMatchObject({total:4,automatic:4,needsReview:0});expect(page.reconciliation.summary.linkedFinancialDocuments).toBe(1);expect(page.reconciliation.summary.linkedFinancialCents).toBe('10000');
+   expect((await pool.query('SELECT count(*)::int AS n FROM return_legacy_migration_reviews')).rows[0].n).toBe(4);expect((await pool.query('SELECT count(*)::int AS n FROM return_legacy_migration_runs')).rows[0].n).toBe(1);
+   expect((await pool.query('SELECT count(*)::int AS n FROM return_cases UNION ALL SELECT count(*)::int FROM return_items UNION ALL SELECT count(*)::int FROM return_credits UNION ALL SELECT count(*)::int FROM return_stock_lots')).rows.map(r=>r.n)).toEqual([0,0,0,0]);
+   expect((await pool.query('SELECT count(*)::int AS n,sum(amount)::text AS amount FROM customer_credit_payment_entries')).rows[0]).toEqual(before);
+   const tech=await request(app).get('/api/returns/transition').set('Authorization','Bearer technician');expect(tech.status).toBe(200);expect(tech.body.reviewQueue).toBeNull();expect(tech.body.items.every((r:any)=>!r.migration?.evidence?.payment)).toBe(true);
+   expect((await request(app).post('/api/returns/transition/reconcile').set('Authorization','Bearer technician').send(input)).status).toBe(403);
+  });
+
+  it('links only explicit compatible protocols and keeps repeated automatic runs stable',async()=>{
+   grants.push('returns.logistics');let d=await start(1);d=(await post(`/${d.id}/items`,item(d.version,1))).body;
+   await migrationFixture([{note:'Recebimento '+d.protocol}]);
+   await automaticallyReconcileReturnLegacy();const version=(await get(`/${d.id}`)).body.version;
+   await automaticallyReconcileReturnLegacy();expect((await get(`/${d.id}`)).body.version).toBe(version);
+   const links=(await pool.query('SELECT case_id,author_name FROM return_legacy_links')).rows;expect(links).toEqual([{case_id:d.id,author_name:'Conciliação automática do CRM'}]);
+   expect((await pool.query('SELECT count(*)::int AS n FROM return_legacy_migration_reviews')).rows[0].n).toBe(1);expect((await get(`/${d.id}`)).body.items).toHaveLength(1);expect((await get(`/${d.id}`)).body.execution.credits).toHaveLength(0);
+  });
+
+  it('leaves only genuine review groups to logistics and keeps later financial records waiting automatically',async()=>{
+   grants.push('returns.logistics');await migrationFixture([{quantity:0,cents:0,sku:'0',model:'TELAS RECUSADAS',note:'Peças em Análise Do Técnico',refused:2},{quantity:0,cents:0,sku:'0',model:'TELAS RECUSADAS',note:'Peças em Análise Do Técnico',refused:3},{document:'DEF - CL-TESTE 46370USED',date:'2026-12-02',quantity:0,cents:10000,sku:'USED',model:'坏品抵账表'}]);
+   expect((await post('/transition/reconcile',{requestId:crypto.randomUUID(),revision:'wrong'})).status).toBe(409);
+   expect((await pool.query('SELECT count(*)::int AS n FROM return_legacy_migration_runs')).rows[0].n).toBe(0);
+   expect((await post('/transition/reconcile',{requestId:crypto.randomUUID(),revision:'revision-migration'})).status).toBe(200);
+   let page=(await get('/transition')).body;expect(page.reconciliation.counts).toMatchObject({needsReview:2,waitingFinance:1});expect(page.reviewQueue.total).toBe(1);const group=page.reviewQueue.groups[0];expect(group.rowCount).toBe(2);
+   const input={requestId:crypto.randomUUID(),revision:'revision-migration',groupKey:group.key,hash:group.hash,caseId:null,reason:'Conferência documental e resultado anterior localizados',evidenceReference:'DOCUMENTO-TESTE-123'};
+   expect((await post('/transition/review-group',{...input,hash:'0'.repeat(32)})).status).toBe(409);
+   expect((await request(app).post('/api/returns/transition/review-group').set('Authorization','Bearer technician').send(input)).status).toBe(403);
+   const saved=await post('/transition/review-group',input);expect(saved.status,saved.body.message).toBe(200);expect((await post('/transition/review-group',input)).body).toEqual(saved.body);
+   page=(await get('/transition')).body;expect(page.reviewQueue.total).toBe(0);expect(page.reconciliation.counts).toMatchObject({needsReview:0,waitingFinance:1,manuallyReviewed:2});
+   expect((await pool.query('SELECT count(*)::int AS n FROM return_legacy_exclusions')).rows[0].n).toBe(2);expect((await pool.query('SELECT count(*)::int AS n FROM return_credits')).rows[0].n).toBe(0);
+  });
+
+  it('rechecks changed financial evidence and preserves previous migration decisions for audit',async()=>{
+   grants.push('returns.logistics');await migrationFixture([{}, {document:'DEF - CL-TESTE 46300USED',sku:'USED',model:'坏品抵账表',quantity:0,cents:5000}],[{amount:'50.00',number:'PAY50'}]);
+   await automaticallyReconcileReturnLegacy();expect((await get('/transition')).body.reconciliation.counts.needsReview).toBe(0);
+   await pool.query('UPDATE customer_credit_payment_entries SET amount=49');await automaticallyReconcileReturnLegacy();expect((await get('/transition')).body.reconciliation.counts.needsReview).toBe(1);expect((await pool.query('SELECT amount::text FROM customer_credit_payment_entries')).rows[0].amount).toBe('49');
+   await pool.query('UPDATE customer_credit_payment_entries SET amount=50');await automaticallyReconcileReturnLegacy();expect((await get('/transition')).body.reconciliation.counts.needsReview).toBe(0);
+   expect((await pool.query('SELECT count(*)::int AS n FROM return_legacy_migration_reviews WHERE active')).rows[0].n).toBe(2);expect((await pool.query('SELECT count(*)::int AS n FROM return_legacy_migration_reviews WHERE NOT active')).rows[0].n).toBeGreaterThan(0);
+   expect((await pool.query('SELECT count(*)::int AS n FROM return_credits')).rows[0].n).toBe(0);
+  });
+
 });

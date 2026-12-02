@@ -13,6 +13,7 @@ for(const url of [front,backend])assert(['127.0.0.1','localhost'].includes(new U
   await page.goto(front+'/trocas');
   async function receipt(customerId,quantity){
    await page.getByRole('button',{name:'Receber troca',exact:true}).click();
+   await page.getByLabel('Pesquisar cliente',{exact:true}).fill('CL-TESTE');
    await page.getByRole('combobox',{name:'Cliente',exact:true}).selectOption(customerId);
    await page.getByText('Mais detalhes do recebimento',{exact:true}).click();await page.getByLabel('Quantidade declarada pelo cliente').fill(String(quantity));
    await page.getByLabel('Quantidade contada',{exact:true}).fill(String(quantity));

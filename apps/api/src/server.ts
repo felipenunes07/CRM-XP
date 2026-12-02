@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import {startReturnLegacySync} from './modules/returns/returnLegacyService.js';
+import {startReturnFinancialSync} from './modules/returns/returnLegacyFinancialSync.js';
 import { pool, redis } from "./db/client.js";
 import { env } from "./lib/env.js";
 import { logger } from "./lib/logger.js";
@@ -84,6 +85,7 @@ async function main() {
   const billingAlertScheduler = startBillingAlertScheduler();
   const customerDefectSyncScheduler = startDailyCustomerDefectSyncScheduler();
   const returnLegacySync=startReturnLegacySync();
+  const returnFinancialSync=env.WORKER_CREDIT_SYNC_ENABLED ? startReturnFinancialSync(env.WORKER_CREDIT_SYNC_INTERVAL_MINUTES) : undefined;
   const taskReminderScheduler = startTaskOverdueReminderScheduler();
   const supplierPriceScheduler = startSupplierPriceScheduler();
   const automationScheduler = startMessageAutomationScheduler();
@@ -200,6 +202,7 @@ async function main() {
       await billingAlertScheduler.close();
       await customerDefectSyncScheduler.close();
       returnLegacySync.close();
+      await returnFinancialSync?.close();
       await supplierPriceScheduler.close();
       await automationScheduler.close();
       await attendanceReportScheduler.close();
