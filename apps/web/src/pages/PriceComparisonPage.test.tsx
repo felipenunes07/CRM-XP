@@ -56,6 +56,10 @@ describe("Importação UUF", () => {
     const html = renderToStaticMarkup(<PriceComparisonPage />);
     expect(html).toContain("Importar planilha");
     expect(html).toContain("Adicionar concorrente");
+    expect(html).toContain("Atualizar preços XP");
+    expect(html).toContain('aria-label="Tipo de peça"');
+    expect(html).toContain("Telas<b>0</b>");
+    expect(html).toContain("Baterias<b>0</b>");
     expect(html).toContain('role="tab"');
     expect(html).not.toContain("Trocar planilha UUF");
     expect(html).toContain('type="file"');
