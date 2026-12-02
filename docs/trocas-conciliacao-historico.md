@@ -4,7 +4,7 @@ A migração organiza o histórico da planilha DEFEITOS no CRM e compara seus la
 
 ## Para Isis
 
-1. Abra **Trocas → Planilha e migração**. O quadro **Migração organizada pelo CRM** mostra o resultado e a última verificação.
+1. Abra **Trocas → Mais opções → Histórico importado**. O quadro **Migração organizada pelo CRM** mostra o resultado e a última verificação.
 2. Trabalhe na **Fila de conferência da Isis**. Cada grupo reúne as linhas pendentes de um documento; o motivo explica o que precisa ser comprovado.
 3. Clique **Conferir grupo** e examine as linhas da origem. Se existir atendimento operacional correspondente, selecione um protocolo do mesmo cliente. Caso contrário, só confirme como histórico depois de conferir a documentação.
 4. Registre o motivo e a referência da evidência. Salvar a conferência organiza o histórico; não confirma teste, pagamento ou entrega física. Essas operações usam as etapas normais do protocolo.
