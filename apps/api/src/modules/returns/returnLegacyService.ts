@@ -47,7 +47,7 @@ const currentRows=`FROM return_legacy_rows r JOIN return_legacy_revisions v ON v
 export async function listReturnLegacy(query:unknown,actor?:JwtUser){
  const q=z.object({search:z.string().trim().max(150).default(''),page:z.coerce.number().int().positive().max(100000).default(1),pending:z.enum(['true','false']).default('false'),group:z.string().max(1000).default(''),queuePage:z.coerce.number().int().positive().max(10000).default(1)}).parse(query);
  const canReview=Boolean(actor?.permissions?.some(p=>['returns.logistics','returns.configure','returns.finance'].includes(p)));
- const condition=`WHERE (r.customer_code ILIKE $1 OR r.customer_name ILIKE $1 OR r.document ILIKE $1 OR r.sku ILIKE $1) AND ($2='' OR (a.group_key=$2 AND a.status='needs_review')) ${q.pending==='true'?'AND '+migrationUnresolved:''}`;
+ const condition=`WHERE ($2<>'' OR r.customer_code ILIKE $1 OR r.customer_name ILIKE $1 OR r.document ILIKE $1 OR r.sku ILIKE $1) AND ($2='' OR (a.group_key=$2 AND a.status='needs_review')) ${q.pending==='true'?'AND '+migrationUnresolved:''}`;
  return transaction(async client=>{
   await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const settings=await transitionSettings(client),revision=(await client.query(`SELECT id,source_path AS "sourcePath",source_revision AS "sourceRevision",source_modified_at AS "sourceModifiedAt",imported_at AS "importedAt",row_count AS "rowCount" FROM return_legacy_revisions WHERE active`)).rows[0]??null;

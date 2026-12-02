@@ -676,11 +676,11 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
   });
 
   it('leaves only genuine review groups to logistics and keeps later financial records waiting automatically',async()=>{
-   grants.push('returns.logistics');await migrationFixture([{quantity:0,cents:0,sku:'0',model:'TELAS RECUSADAS',note:'Peças em Análise Do Técnico',refused:2},{quantity:0,cents:0,sku:'0',model:'TELAS RECUSADAS',note:'Peças em Análise Do Técnico',refused:3},{document:'DEF - CL-TESTE 46370USED',date:'2026-12-02',quantity:0,cents:10000,sku:'USED',model:'坏品抵账表'}]);
+   grants.push('returns.logistics');await migrationFixture([{quantity:0,cents:0,sku:'TESTE-A',model:'TELAS RECUSADAS',note:'Peças em Análise Do Técnico',refused:2},{quantity:0,cents:0,sku:'TESTE-B',model:'TELAS RECUSADAS',note:'Peças em Análise Do Técnico',refused:3},{document:'DEF - CL-TESTE 46370USED',date:'2026-12-02',quantity:0,cents:10000,sku:'USED',model:'坏品抵账表'}]);
    expect((await post('/transition/reconcile',{requestId:crypto.randomUUID(),revision:'wrong'})).status).toBe(409);
    expect((await pool.query('SELECT count(*)::int AS n FROM return_legacy_migration_runs')).rows[0].n).toBe(0);
    expect((await post('/transition/reconcile',{requestId:crypto.randomUUID(),revision:'revision-migration'})).status).toBe(200);
-   let page=(await get('/transition')).body;expect(page.reconciliation.counts).toMatchObject({needsReview:2,waitingFinance:1});expect(page.reviewQueue.total).toBe(1);const group=page.reviewQueue.groups[0];expect(group.rowCount).toBe(2);
+   let page=(await get('/transition')).body;expect(page.reconciliation.counts).toMatchObject({needsReview:2,waitingFinance:1});expect(page.reviewQueue.total).toBe(1);const group=page.reviewQueue.groups[0];expect(group.rowCount).toBe(2);expect(group.reasonCodes).toContain('technical_pending');const searched=(await get('/transition?search=TESTE-A')).body;expect(searched.reviewQueue.groups[0].rowCount).toBe(2);expect(searched.reviewQueue.groups[0].hash).toBe(group.hash);const selected=(await get('/transition?search=TESTE-A&pending=true&group='+encodeURIComponent(group.key))).body;expect(selected.items).toHaveLength(2);
    const input={requestId:crypto.randomUUID(),revision:'revision-migration',groupKey:group.key,hash:group.hash,caseId:null,reason:'Conferência documental e resultado anterior localizados',evidenceReference:'DOCUMENTO-TESTE-123'};
    expect((await post('/transition/review-group',{...input,hash:'0'.repeat(32)})).status).toBe(409);
    expect((await request(app).post('/api/returns/transition/review-group').set('Authorization','Bearer technician').send(input)).status).toBe(403);

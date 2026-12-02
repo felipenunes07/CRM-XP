@@ -6,6 +6,14 @@ const used=(extra:Partial<MigrationSourceRow>={})=>row({id:'used',fingerprint:'u
 const native:MigrationCase={id:'case',protocol:'TR-000003',customer_code:'CL1',version:1,received_quantity:2,items:[{sku:'SKU1',quantity:2}]};
 const plan=(rows:MigrationSourceRow[],payments:MigrationPayment[]=[],cases:MigrationCase[]=[],through='2026-11-30')=>planReturnLegacyMigration(rows,payments,cases,through);
 describe('automatic documentary migration',()=>{
+ it('keeps a newly outstanding document pending without reopening the balanced older history',()=>{
+  const fresh=row({id:'fresh',fingerprint:'fresh',document:'DEF - CL1 46358',occurred_on:'2026-12-02'}),older=[row(),used()];
+  const waiting=plan([...older,fresh]);expect(waiting[0]?.status).toBe('historical');expect(waiting[2]).toMatchObject({status:'waiting_finance',evidence:{sourceBalanceCents:'-10000'}});
+  expect(plan([...older,fresh],[],[],'2026-12-02')[2]).toMatchObject({status:'needs_review',reasonCode:'source_balance_unsettled'});
+  expect(plan([...older,fresh],[payment({payment_date:'2026-12-02'})],[],'2026-12-02')[2]?.status).toBe('financial_linked');
+  expect(plan([...older,fresh],[payment({id:'p1',payment_date:'2026-12-02'}),payment({id:'p2',payment_date:'2026-12-02'})])[2]?.reasonCode).toBe('financial_reference_ambiguous');
+  expect(plan([...older,fresh,used({id:'fresh-use',fingerprint:'fresh-use',document:fresh.document+'USED',occurred_on:fresh.occurred_on})])[2]?.status).toBe('historical');
+ });
  it('recognizes only an empty formula template and preserves meaningful notes',()=>{
   const empty=row({document:'DEF -',customer_code:'',customer_name:'',occurred_on:'',sku:'',description:'',signed_quantity:'0',amount_cents:'0',raw_payload:{A:'DEF -  ',B:'',C:null,D:null,E:null,F:null,G:null,H:null,I:null,J:null,K:null,L:null,M:'Telas',N:'',O:0,P:0,Q:null}});
   expect(plan([empty])[0]?.status).toBe('template');expect(plan([{...empty,raw_payload:{...empty.raw_payload,K:'Mercadoria sem identificação'}}])[0]?.status).toBe('needs_review');
