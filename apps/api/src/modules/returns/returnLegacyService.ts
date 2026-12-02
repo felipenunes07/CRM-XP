@@ -1,3 +1,4 @@
+import {automaticallyReconcileReturnLegacy,migrationJoin,migrationUnresolved,returnLegacyMigrationSummary,returnLegacyMigrationQueue} from './returnLegacyMigrationService.js';
 import {z} from 'zod';
 import type {PoolClient} from 'pg';
 import {pool} from '../../db/client.js';
@@ -37,23 +38,25 @@ export async function refreshReturnLegacy(){
   // Financial approvals retain their calculation evidence. Historical read caches need only the active revision.
   for(const table of ['return_price_history','return_price_catalog','return_reason_rules','return_sku_aliases','return_legacy_auxiliary_rows'])await client.query(`DELETE FROM ${table} r USING return_legacy_revisions v WHERE v.id=r.revision_id AND NOT v.active`);
   // Only the current read cache is needed; every reviewed source row and revision receipt is retained.
-  await client.query(`DELETE FROM return_legacy_rows r USING return_legacy_revisions v WHERE v.id=r.revision_id AND NOT v.active AND NOT EXISTS(SELECT 1 FROM return_legacy_links l WHERE l.source_row_id=r.id) AND NOT EXISTS(SELECT 1 FROM return_legacy_exclusions e WHERE e.source_row_id=r.id)`);
+  await client.query(`DELETE FROM return_legacy_rows r USING return_legacy_revisions v WHERE v.id=r.revision_id AND NOT v.active AND NOT EXISTS(SELECT 1 FROM return_legacy_links l WHERE l.source_row_id=r.id) AND NOT EXISTS(SELECT 1 FROM return_legacy_exclusions e WHERE e.source_row_id=r.id) AND NOT EXISTS(SELECT 1 FROM return_legacy_migration_reviews a WHERE a.source_row_id=r.id)`);
   await client.query("UPDATE return_transition_settings SET last_success_at=NOW(),last_error='' WHERE id=1");await client.query('COMMIT');
  }catch(error){await client.query('ROLLBACK');await client.query('UPDATE return_transition_settings SET last_error=$1 WHERE id=1',[String(error).slice(0,500)]);throw error;}
  finally{if(localPath)await cleanupTempFile(localPath);await client.query("SELECT pg_advisory_unlock(hashtextextended('return-legacy-sync',0))");client.release();}
 }
-const currentRows=`FROM return_legacy_rows r JOIN return_legacy_revisions v ON v.id=r.revision_id AND v.active LEFT JOIN return_legacy_links l ON l.fingerprint=r.fingerprint AND l.occurrence=r.occurrence AND l.active LEFT JOIN return_legacy_exclusions e ON e.fingerprint=r.fingerprint AND e.occurrence=r.occurrence`;
-export async function listReturnLegacy(query:unknown){
- const q=z.object({search:z.string().trim().max(150).default(''),page:z.coerce.number().int().positive().max(100000).default(1),pending:z.enum(['true','false']).default('false')}).parse(query);
- const condition=`WHERE (r.customer_code ILIKE $1 OR r.customer_name ILIKE $1 OR r.document ILIKE $1 OR r.sku ILIKE $1) ${q.pending==='true'?'AND l.id IS NULL AND e.id IS NULL':''}`;
+const currentRows=`FROM return_legacy_rows r JOIN return_legacy_revisions v ON v.id=r.revision_id AND v.active LEFT JOIN return_legacy_links l ON l.fingerprint=r.fingerprint AND l.occurrence=r.occurrence AND l.active LEFT JOIN return_legacy_exclusions e ON e.fingerprint=r.fingerprint AND e.occurrence=r.occurrence ${migrationJoin}`;
+export async function listReturnLegacy(query:unknown,actor?:JwtUser){
+ const q=z.object({search:z.string().trim().max(150).default(''),page:z.coerce.number().int().positive().max(100000).default(1),pending:z.enum(['true','false']).default('false'),group:z.string().max(1000).default(''),queuePage:z.coerce.number().int().positive().max(10000).default(1)}).parse(query);
+ const canReview=Boolean(actor?.permissions?.some(p=>['returns.logistics','returns.configure','returns.finance'].includes(p)));
+ const condition=`WHERE (r.customer_code ILIKE $1 OR r.customer_name ILIKE $1 OR r.document ILIKE $1 OR r.sku ILIKE $1) AND ($2='' OR (a.group_key=$2 AND a.status='needs_review')) ${q.pending==='true'?'AND '+migrationUnresolved:''}`;
  return transaction(async client=>{
   await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const settings=await transitionSettings(client),revision=(await client.query(`SELECT id,source_path AS "sourcePath",source_revision AS "sourceRevision",source_modified_at AS "sourceModifiedAt",imported_at AS "importedAt",row_count AS "rowCount" FROM return_legacy_revisions WHERE active`)).rows[0]??null;
-  const total=(await client.query(`SELECT count(*)::int AS total ${currentRows} ${condition}`,['%'+q.search+'%'])).rows[0].total;
-  const items=(await client.query(`SELECT r.id,r.sheet,r.row_number AS "rowNumber",r.fingerprint,r.document,r.customer_code AS "customerCode",r.customer_name AS "customerName",r.occurred_on AS "occurredOn",r.sku,r.description,r.signed_quantity::float8 AS "signedQuantity",r.amount_cents::float8 AS "amountCents",r.raw_status AS "rawStatus",r.raw_payload AS "rawPayload",l.case_id AS "linkedCaseId",e.reason AS "exclusionReason",(SELECT count(*)>1 FROM return_legacy_rows d WHERE d.revision_id=r.revision_id AND d.fingerprint=r.fingerprint) AS conflict ${currentRows} ${condition} ORDER BY r.row_number LIMIT 50 OFFSET $2`,['%'+q.search+'%',(q.page-1)*50])).rows;
-  const unresolved=(await client.query(`SELECT count(*)::int AS count ${currentRows} WHERE l.id IS NULL AND e.id IS NULL`)).rows[0].count;
+  const total=(await client.query(`SELECT count(*)::int AS total ${currentRows} ${condition}`,['%'+q.search+'%',q.group])).rows[0].total;
+  const items=(await client.query(`SELECT r.id,r.sheet,r.row_number AS "rowNumber",r.fingerprint,r.document,r.customer_code AS "customerCode",r.customer_name AS "customerName",r.occurred_on AS "occurredOn",r.sku,r.description,r.signed_quantity::float8 AS "signedQuantity",r.amount_cents::float8 AS "amountCents",r.raw_status AS "rawStatus",r.raw_payload AS "rawPayload",CASE WHEN a.id IS NULL THEN NULL ELSE jsonb_build_object('status',a.status,'reason',a.reason,'reasonCode',a.reason_code,'groupKey',a.group_key,'evidence',${canReview?'a.evidence':"a.evidence - 'payment' - 'financialCandidates'"}) END AS migration,l.case_id AS "linkedCaseId",e.reason AS "exclusionReason",(SELECT count(*)>1 FROM return_legacy_rows d WHERE d.revision_id=r.revision_id AND d.fingerprint=r.fingerprint) AS conflict ${currentRows} ${condition} ORDER BY r.row_number LIMIT 50 OFFSET $3`,['%'+q.search+'%',q.group,(q.page-1)*50])).rows;
+  const unresolved=(await client.query(`SELECT count(*)::int AS count ${currentRows} WHERE ${migrationUnresolved}`)).rows[0].count;
   const conflicts=(await client.query(`SELECT l.id,l.case_id AS "caseId",l.source_revision AS "sourceRevision",r.document,r.row_number AS "rowNumber" FROM return_legacy_links l JOIN return_legacy_rows r ON r.id=l.source_row_id WHERE l.active AND NOT EXISTS(SELECT 1 FROM return_legacy_rows n JOIN return_legacy_revisions v ON v.id=n.revision_id AND v.active WHERE n.fingerprint=l.fingerprint AND n.occurrence=l.occurrence) ORDER BY l.created_at LIMIT 100`)).rows;
-  return {settings,revision,items,total,page:q.page,unresolved,conflicts};
+  const reconciliation=await returnLegacyMigrationSummary(client),reviewQueue=canReview?await returnLegacyMigrationQueue(client,q.search,q.queuePage):null;
+  return {settings,revision,items,total,page:q.page,unresolved,conflicts,reconciliation,reviewQueue};
  });
 }
 export async function reviewReturnLegacy(payload:unknown,actor:JwtUser){
@@ -84,7 +87,7 @@ export async function configureReturnTransition(payload:unknown,actor:JwtUser){
  const i=z.object({version:z.number().int().positive(),sourcePath:z.string().trim().startsWith('/').max(1000),sourceEnabled:z.boolean(),authority:z.enum(['parallel','crm']),coordinatorId:z.string().uuid().nullable().optional(),reason:z.string().trim().min(5).max(4000)}).strict().parse(payload);
  await transaction(async client=>{const old=(await client.query('SELECT * FROM return_transition_settings WHERE id=1 FOR UPDATE')).rows[0];ensure(old.version===i.version,'Configuração atualizada; recarregue');
   if(i.authority==='crm'&&old.authority!=='crm'){
-   ensure(!(await client.query(`SELECT 1 ${currentRows} WHERE l.id IS NULL AND e.id IS NULL LIMIT 1`)).rowCount,'Conclua a conferência das linhas antes de encerrar a migração');
+   ensure(!(await client.query(`SELECT 1 ${currentRows} WHERE ${migrationUnresolved} LIMIT 1`)).rowCount,'Conclua a conferência das linhas antes de encerrar a migração');
    ensure(!(await client.query(`SELECT 1 FROM return_legacy_links l WHERE active AND NOT EXISTS(SELECT 1 FROM return_legacy_rows r JOIN return_legacy_revisions v ON v.id=r.revision_id AND v.active WHERE r.fingerprint=l.fingerprint AND r.occurrence=l.occurrence) LIMIT 1`)).rowCount,'Resolva os vínculos alterados na planilha');
    ensure((await client.query('SELECT 1 FROM return_legacy_revisions WHERE active')).rowCount,'Atualize a origem antes do corte');
    ensure(!old.last_error&&old.last_success_at&&Date.now()-new Date(old.last_success_at).getTime()<15*60*1000,'Atualize a origem nos últimos 15 minutos antes do corte');
@@ -96,6 +99,6 @@ export async function configureReturnTransition(payload:unknown,actor:JwtUser){
  });return transitionSettings();
 }
 export function startReturnLegacySync(){
- let running=false;const tick=async()=>{if(running)return;running=true;try{await refreshReturnLegacy();}catch(error){logger.warn('returns legacy sync failed',{error:String(error)});}finally{running=false;}};
+ let running=false;const tick=async()=>{if(running)return;running=true;try{await refreshReturnLegacy();await automaticallyReconcileReturnLegacy();}catch(error){logger.warn('returns legacy sync failed',{error:String(error)});}finally{running=false;}};
  void tick();const interval=setInterval(()=>void tick(),120000);interval.unref();return {close:()=>clearInterval(interval)};
 }

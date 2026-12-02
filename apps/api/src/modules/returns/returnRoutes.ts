@@ -1,3 +1,4 @@
+import {automaticallyReconcileReturnLegacy,reconcileReturnLegacy,reviewReturnLegacyMigrationGroup} from './returnLegacyMigrationService.js';
 import {returnInventoryReport} from './returnInventoryReport.js';
 import { Router } from "express";
 import { z } from "zod";
@@ -31,10 +32,12 @@ returnRoutes.post('/:id/native/:operation',async(req,res)=>{const op=z.enum(Obje
 returnRoutes.post('/:id/notices',requirePermission('returns.communicate'),async(req,res)=>res.json({id:await prepareReturnNotice(returnIdSchema.parse(req.params.id),req.body,req.user!)}));
 returnRoutes.post('/:id/notices/:noticeId/send',requirePermission('returns.communicate'),async(req,res)=>{await sendReturnNotice(returnIdSchema.parse(req.params.id),returnIdSchema.parse(req.params.noticeId),req.user!);res.json({ok:true});});
 returnRoutes.post('/:id/notices/:noticeId/resolve',requirePermission('returns.communicate'),async(req,res)=>{await resolveReturnNotice(returnIdSchema.parse(req.params.id),returnIdSchema.parse(req.params.noticeId),req.body,req.user!);res.json({ok:true});});
-returnRoutes.get('/transition',async(req,res)=>res.json(await listReturnLegacy(req.query)));
+returnRoutes.post('/transition/reconcile',requirePermission('returns.logistics'),async(req,res)=>res.json({runId:await reconcileReturnLegacy(req.body,req.user!)}));
+returnRoutes.post('/transition/review-group',requirePermission('returns.logistics'),async(req,res)=>res.json({id:await reviewReturnLegacyMigrationGroup(req.body,req.user!)}));
+returnRoutes.get('/transition',async(req,res)=>res.json(await listReturnLegacy(req.query,req.user!)));
 returnRoutes.get('/transition/archives',async(req,res)=>res.json(await listReturnArchives(req.query)));
 returnRoutes.post('/transition/archives',requirePermission('returns.configure'),async(req,res)=>res.json(await importReturnArchive(req.body,req.user!)));
-returnRoutes.post('/transition/refresh',requirePermission('returns.configure'),async(_req,res)=>{await refreshReturnLegacy();res.json(await listReturnLegacy({}));});
+returnRoutes.post('/transition/refresh',requirePermission('returns.configure'),async(req,res)=>{await refreshReturnLegacy();await automaticallyReconcileReturnLegacy();res.json(await listReturnLegacy({},req.user!));});
 returnRoutes.put('/transition/settings',requirePermission('returns.configure'),async(req,res)=>res.json(await configureReturnTransition(req.body,req.user!)));
 returnRoutes.post('/transition/review',async(req,res)=>{await reviewReturnLegacy(req.body,req.user!);res.json({ok:true});});
 returnRoutes.post('/transition/resolve',requirePermission('returns.configure'),async(req,res)=>{await resolveReturnLegacyLink(req.body,req.user!);res.json({ok:true});});

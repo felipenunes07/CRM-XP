@@ -1,3 +1,4 @@
+import {returnLegacyMigrationReview} from './returnLegacyMigrationReview.js';
 import {returnFinanceProjectionMigration} from './returnFinanceProjectionMigration.js';
 import { supplierPriceSchema } from "./supplierPriceSchema.js";
 import { customerIdentitySchema } from "./customerIdentitySchema.js";
@@ -4936,4 +4937,5 @@ export const migrations = [
   returnOperationsMigration,
   returnFinanceMigration,
   returnFinanceProjectionMigration,
+  returnLegacyMigrationReview,
 ];

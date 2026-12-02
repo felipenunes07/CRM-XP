@@ -9,5 +9,7 @@ const first108Hash=createHash('sha256').update(JSON.stringify(migrations.slice(0
 assert.equal(first108Hash,'6fa0e6776585ef5cd927d29a232853507e3237302c2e5481f16950374b640e60');
 const first110Hash=createHash('sha256').update(JSON.stringify(migrations.slice(0,110)).replaceAll('\\r\\n','\\n')).digest('hex');
 assert.equal(first110Hash,'7ffcf907139af6bc3de02edc1b1340c1d28304daadb27544f4596f9db1527d58');
-assert.equal(migrations.length,111);
+const first111Hash=createHash('sha256').update(JSON.stringify(migrations.slice(0,111)).replaceAll('\\r\\n','\\n')).digest('hex');
+assert.equal(first111Hash,'8cd7a7809a304d7a339fb977d7c72065a69cd1fc4f15adcb49510e0be4df5c1e');
+assert.equal(migrations.length,112);
 console.log(JSON.stringify({first105Preserved:true,first107Preserved:true,first108Preserved:true,first105Hash,first107Hash,first108Hash,migrations:migrations.length}));
