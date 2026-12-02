@@ -22,7 +22,7 @@ function saveDownload(bytes: BlobPart, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const missingLabels: Record<MissingReason, string> = { "out-of-stock": "Só sem estoque", frame: "Aro diferente", brand: "Revisar marca", model: "Modelo ou peça sem vínculo" };
+const missingLabels: Record<MissingReason, string> = { "out-of-stock": "Só sem estoque", frame: "Aro diferente", brand: "Revisar marca", code: "Revisar código da bateria", model: "Modelo ou peça sem vínculo" };
 type ComparisonRow = { item: CompetitorItem; kind: PartKind; quality: string | null; candidates: CatalogItem[]; totalCandidates: number; missingReason?: MissingReason | null };
 
 export function PriceComparisonRows({ row, inStockOnly = true, supplierName = "UUF", onHistory }: { row: ComparisonRow; inStockOnly?: boolean; supplierName?: string; onHistory?: (item: CompetitorItem) => void }) {
@@ -100,7 +100,7 @@ export function PriceComparisonPage() {
   const missingCounts = rows.reduce((counts, row) => {
     if (row.missingReason) counts[row.missingReason]++;
     return counts;
-  }, { "out-of-stock": 0, frame: 0, brand: 0, model: 0 } as Record<MissingReason, number>);
+  }, { "out-of-stock": 0, frame: 0, brand: 0, code: 0, model: 0 } as Record<MissingReason, number>);
   const filters: { id: Filter; label: string }[] = [
     { id: "all", label: "Todos" }, { id: "above", label: "XP mais caro" }, { id: "better", label: "XP igual ou menor" },
     { id: "matched", label: "Tem equivalente XP" }, { id: "unavailable", label: "Equivalente sem estoque" }, { id: "missing", label: "Sem equivalente XP" },
