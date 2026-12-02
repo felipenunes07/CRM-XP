@@ -4,11 +4,11 @@ A migração organiza o histórico da planilha DEFEITOS no CRM e compara seus la
 
 ## Para Isis
 
-1. Abra **Trocas → Mais opções → Histórico importado**. O quadro **Migração organizada pelo CRM** mostra o resultado e a última verificação.
-2. Trabalhe na **Fila de conferência da Isis**. Cada grupo reúne as linhas pendentes de um documento; o motivo explica o que precisa ser comprovado.
-3. Clique **Conferir grupo** e examine as linhas da origem. Se existir atendimento operacional correspondente, selecione um protocolo do mesmo cliente. Caso contrário, só confirme como histórico depois de conferir a documentação.
-4. Registre o motivo e a referência da evidência. Salvar a conferência organiza o histórico; não confirma teste, pagamento ou entrega física. Essas operações usam as etapas normais do protocolo.
-5. As linhas **Aguardando arquivo financeiro** são comparadas novamente automaticamente. Elas não entram na fila humana enquanto a origem financeira estiver anterior ao lançamento.
+1. Abra **Trocas → Mais opções → Histórico importado**. O quadro **Conferências da Isis** mostra os documentos pendentes. Detalhes e atualização ficam recolhidos em **Detalhes da importação**.
+2. Trabalhe na **Conferências da Isis**. Cada grupo reúne as linhas pendentes de um documento; o motivo explica o que precisa ser comprovado.
+3. Clique **Conferir** e examine as linhas da origem. Se existir atendimento operacional correspondente, selecione um protocolo do mesmo cliente. Caso contrário, só confirme como histórico depois de conferir a documentação.
+4. Preencha **Conclusão** e **Comprovante ou referência**, depois clique **Salvar conferência**. Salvar a conferência organiza o histórico; não confirma teste, pagamento ou entrega física. Essas operações usam as etapas normais do protocolo.
+5. As linhas **Em espera automática** são comparadas novamente automaticamente. Elas não entram na fila humana enquanto a origem financeira estiver anterior ao lançamento.
 
 Os técnicos continuam trabalhando nas peças e testes atribuídos a eles. A conferência documental pertence à coordenação/logística; técnicos não podem aprovar esses grupos nem consultar a evidência financeira restrita.
 

@@ -83,7 +83,7 @@ const queueFrom=`FROM return_legacy_rows r JOIN return_legacy_revisions v ON v.i
 const queueHaving='HAVING bool_or(r.customer_code ILIKE $1 OR r.customer_name ILIKE $1 OR r.document ILIKE $1 OR r.sku ILIKE $1)';
 export async function returnLegacyMigrationQueue(client:PoolClient,search:string,page:number){
  const total=(await client.query(`SELECT count(*)::int AS n FROM (SELECT a.group_key ${queueFrom} GROUP BY a.group_key ${queueHaving}) groups`,['%'+search+'%'])).rows[0].n;
- const groups=(await client.query(`SELECT a.group_key AS key,min(r.customer_code) AS "customerCode",min(r.customer_name) AS "customerName",min(r.document) AS document,min(r.occurred_on) AS "occurredOn",count(*)::int AS "rowCount",array_agg(DISTINCT a.reason) AS reasons,md5(string_agg(r.fingerprint||':'||r.occurrence||':'||a.decision_hash,'|' ORDER BY r.fingerprint,r.occurrence)) AS hash ${queueFrom} GROUP BY a.group_key ${queueHaving} ORDER BY min(r.occurred_on),min(r.document) LIMIT 20 OFFSET $2`,['%'+search+'%',(page-1)*20])).rows;
+ const groups=(await client.query(`SELECT a.group_key AS key,min(r.customer_code) AS "customerCode",min(r.customer_name) AS "customerName",min(r.document) AS document,min(r.occurred_on) AS "occurredOn",count(*)::int AS "rowCount",array_agg(DISTINCT a.reason) AS reasons,array_agg(DISTINCT a.reason_code) AS "reasonCodes",md5(string_agg(r.fingerprint||':'||r.occurrence||':'||a.decision_hash,'|' ORDER BY r.fingerprint,r.occurrence)) AS hash ${queueFrom} GROUP BY a.group_key ${queueHaving} ORDER BY min(r.occurred_on),min(r.document) LIMIT 20 OFFSET $2`,['%'+search+'%',(page-1)*20])).rows;
  return {groups,total,page};
 }
 
