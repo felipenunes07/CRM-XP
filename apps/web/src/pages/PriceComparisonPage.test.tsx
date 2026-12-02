@@ -1,11 +1,44 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as XLSX from "xlsx";
 import { parseSheet, PriceComparisonPage, PriceComparisonRows } from "./PriceComparisonPage";
-import { compareCatalogItem, comparisonNote, indexCatalog, matchCatalog, missingReason, modelKeys, partKind, qualityLabel, type CatalogItem } from "./priceComparison.helpers";
+import { compareCatalogItem, comparisonCatalog, comparisonNote, indexCatalog, matchCatalog, missingReason, modelKeys, partKind, qualityLabel, type CatalogItem } from "./priceComparison.helpers";
 
+const queryData = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../hooks/useAuth", () => ({ useAuth: () => ({ token: "test" }) }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [] }, isLoading: false }), useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: ({ queryKey }: { queryKey: string[] }) => ({ data: queryData.get(queryKey[0]!) ?? { items: [] }, isLoading: false }), useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
+afterEach(() => queryData.clear());
+
+describe("Tabela XP +0", () => {
+  it("retira R$ 5 uma vez de telas, baterias e docks, preservando a fonte e os centavos", () => {
+    const source = [
+      { sku: "screen", model: "FRONTAL SAMSUNG A05", quality: null, price: 42, stockQuantity: 10 },
+      { sku: "battery", model: "[BATERIA] MOTOROLA BL270 G6 PLAY", quality: null, price: 46, stockQuantity: 815 },
+      { sku: "dock", model: "[DOC DE CARGA] SAMSUNG A05", quality: null, price: 12.9, stockQuantity: 10 },
+    ];
+    const converted = comparisonCatalog(source);
+    expect(converted.map(item => item.price)).toEqual([37, 41, 7.9]);
+    expect(source.map(item => item.price)).toEqual([42, 46, 12.9]);
+    expect(converted[1]).toMatchObject({ sku: "battery", stockQuantity: 815 });
+    expect(comparisonCatalog([{ ...source[0]!, price: 5 }])[0]?.price).toBe(0);
+  });
+
+  it.each([
+    { original: 46, displayed: "41,00", difference: "3,00", filter: "XP mais caro" },
+    { original: 42, displayed: "37,00", difference: "1,00", filter: "XP igual ou menor" },
+  ])("usa +0 no valor, na diferença e no filtro com preço original $original", ({ original, displayed, difference, filter }) => {
+    const source = [{ sku: "B-0037", model: "[BATERIA] MOTOROLA BL270 G6 PLAY/E5", quality: "CONECTOR", price: original, stockQuantity: 815 }];
+    queryData.set("price-suppliers", { suppliers: [{ id: "uuf", name: "UUF", latestSnapshotId: "version-1", itemCount: 1 }] });
+    queryData.set("inventory-price-catalog", { items: source });
+    queryData.set("price-snapshot", { fileName: "baterias.xlsx", capturedAt: "2026-12-01T23:37:35Z", items: [{ id: "bl270", code: "BL270", name: "BATERIA MOTOROLA G6PLAY/E5", price: 38 }] });
+    const html = renderToStaticMarkup(<PriceComparisonPage />);
+    expect(html).toContain("Preço XP (+0)");
+    expect(html).toMatch(new RegExp("R\\$\\s*" + displayed));
+    expect(html).toMatch(new RegExp((original === 46 ? "\\+" : "−") + "R\\$\\s*" + difference));
+    expect(html).toContain(filter + "<b>1</b>");
+    expect(source[0]?.price).toBe(original);
+  });
+});
 
 function spreadsheet(rows: unknown[][]) {
   const book = XLSX.utils.book_new();

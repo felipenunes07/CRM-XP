@@ -2,6 +2,11 @@ export type CompetitorItem = { id: string; code: string; name: string; price: nu
 export type CatalogItem = { sku: string; model: string; quality: string | null; price: number; stockQuantity: number };
 export type PartKind = "Frontal" | "Dock de carga" | "Bateria" | "Outras peças";
 
+export function comparisonCatalog(catalog: CatalogItem[]): CatalogItem[] {
+  // A fonte do estoque usa a tabela +5; concorrentes são comparados pela tabela +0.
+  return catalog.map(item => ({ ...item, price: Number((item.price - 5).toFixed(2)) }));
+}
+
 export function normalise(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\+/g, " plus ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
