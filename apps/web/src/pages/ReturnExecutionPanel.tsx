@@ -67,7 +67,7 @@ export function ReturnExecutionPanel({detail:d,token,onSaved,view,mode='all',fin
    {d.stage==='closed'&&<div className="returns-info"><strong>Protocolo encerrado em {date(d.closedAt)}.</strong>{logistics&&<button onClick={()=>start('reopen')}>Reabrir com motivo</button>}</div>}
   </>}
   </div>
-  {form&&<ReturnCommandRows key={d.id+form} detail={d} token={token} operation={form} title={titles[form]} execute={input=>api.executeReturn(token,d.id,form,input as unknown as ReturnExecutionInputMap[typeof form])} onSaved={onSaved} onClose={()=>setForm(null)}>{({busy,submit,cancel})=><OperationForm operation={form} detail={d} busy={busy} onCancel={cancel} onSubmit={(_operation,input)=>submit(input as unknown as Record<string,unknown>)}/>}</ReturnCommandRows>}
+  {form&&<ReturnCommandRows key={d.id+form} multiple={!['close','reopen'].includes(form)} detail={d} token={token} operation={form} title={titles[form]} execute={input=>api.executeReturn(token,d.id,form,input as unknown as ReturnExecutionInputMap[typeof form])} onSaved={onSaved} onClose={()=>setForm(null)}>{({busy,submit,cancel})=><OperationForm operation={form} detail={d} busy={busy} onCancel={cancel} onSubmit={(_operation,input)=>submit(input as unknown as Record<string,unknown>)}/>}</ReturnCommandRows>}
   {mutation.isPending&&<p role="status">Registrando movimento...</p>}{mutation.isError&&<p role="alert">{errorMessage(mutation.error)}</p>}
  </section>;
 }

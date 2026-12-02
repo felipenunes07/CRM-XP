@@ -11,14 +11,14 @@ export const useReturnRowDraft=()=>useContext(DraftContext);
 const blank=():Row=>({id:crypto.randomUUID(),values:{}});
 
 /** Independent facts are saved in order. A lost reply replays the same command, never a new fact. */
-export function ReturnCommandRows({detail,token,operation,title,execute,onSaved,onClose,children}:{
+export function ReturnCommandRows({detail,token,operation,title,execute,onSaved,onClose,children,multiple=true}:{
  detail:ReturnDetail;token:string;operation:string;title:string;
- execute:(input:Input)=>Promise<ReturnDetail>;onSaved:(d:ReturnDetail)=>void;onClose:()=>void;
+ execute:(input:Input)=>Promise<ReturnDetail>;onSaved:(d:ReturnDetail)=>void;onClose:()=>void;multiple?:boolean;
  children:(props:{busy:boolean;submit:(input:Input)=>void;cancel:()=>void})=>ReactNode;
 }){
  const {user}=useAuth();
  const storageKey=`returns-command-rows:${user?.id??'local'}:${detail.id}:${operation}`;
- const [rows,setRows]=useState<Row[]>(()=>{try{const raw=JSON.parse(sessionStorage.getItem(storageKey)??'null');if(Array.isArray(raw)&&raw.length)return raw;}catch{/* Start an empty local draft. */}return [blank()];});
+ const [rows,setRows]=useState<Row[]>(()=>{try{const raw=JSON.parse(sessionStorage.getItem(storageKey)??'null');if(Array.isArray(raw)&&raw.length)return raw.some(r=>!r.saved)?raw:[...raw,blank()];}catch{/* Start an empty local draft. */}return [blank()];});
  const [busy,setBusy]=useState<string|null>(null),[refreshing,setRefreshing]=useState(false),[storageError,setStorageError]=useState(''),lock=useRef(false),version=useRef(detail.version);version.current=Math.max(version.current,detail.version);
  const rowsRef=useRef(rows);rowsRef.current=rows;
  const update=(fn:(r:Row[])=>Row[])=>{const next=fn(rowsRef.current);try{sessionStorage.setItem(storageKey,JSON.stringify(next));setStorageError('');}catch{setStorageError('Não foi possível guardar os rascunhos neste navegador. Libere espaço antes de registrar.');return false;}rowsRef.current=next;setRows(next);return true;};
@@ -28,7 +28,7 @@ export function ReturnCommandRows({detail,token,operation,title,execute,onSaved,
   lock.current=true;
   if(!update(all=>all.map(r=>r.id===id?{...r,pending:command,error:undefined}:r))){lock.current=false;return;}
   setBusy(id);
-  try{const result=await execute(command);version.current=result.version;update(all=>{const next=all.map(r=>r.id===id?{...r,pending:undefined,saved:true,error:undefined}:r);return next.some(r=>!r.saved)?next:[...next,blank()];});onSaved(result);}
+  try{const result=await execute(command);version.current=result.version;update(all=>{const next=all.map(r=>r.id===id?{...r,pending:undefined,saved:true,error:undefined}:r);return !multiple||next.some(r=>!r.saved)?next:[...next,blank()];});onSaved(result);}
   catch(error){const status=(error as {status?:number}).status;const rejected=typeof status==='number'&&status>=400&&status<500;
    update(all=>all.map(r=>r.id===id?{...r,pending:rejected?undefined:command,error:(error instanceof Error?error.message:'Não foi possível confirmar')+(rejected?' · Confira a linha antes de salvar novamente.':' · Resposta não confirmada. Use Verificar registro; a mesma referência será consultada sem duplicar.')}:r));
   }finally{lock.current=false;setBusy(null);}
@@ -44,7 +44,7 @@ export function ReturnCommandRows({detail,token,operation,title,execute,onSaved,
  const pending=rows.some(r=>r.pending);
  const refresh=async()=>{if(lock.current)return;lock.current=true;setRefreshing(true);try{const current=await api.returnDetail(token,detail.id);version.current=current.version;onSaved(current);}catch(error){setStorageError(error instanceof Error?error.message:'Não foi possível atualizar o protocolo');}finally{lock.current=false;setRefreshing(false);}};
  return <section className="returns-command-sheet" aria-label={`Lançamentos em linhas · ${title}`}>
-  <div className="returns-actions"><h4>{title}</h4><button type="button" disabled={Boolean(busy)||pending} onClick={()=>update(all=>[...all,blank()])}>Adicionar linha</button><button type="button" disabled={Boolean(busy)} onClick={onClose}>Fechar lançamentos</button></div>
+  <div className="returns-actions"><h4>{title}</h4>{multiple&&<button type="button" disabled={Boolean(busy)||pending} onClick={()=>update(all=>[...all,blank()])}>Adicionar linha</button>}<button type="button" disabled={Boolean(busy)} onClick={onClose}>Fechar lançamentos</button></div>
   <p>Uma linha por modelo, documento e resultado. Use Tab para avançar e role as colunas para o lado. Salve cada linha; os rascunhos ficam neste navegador.</p>
   {storageError&&<p role="alert">{storageError}</p>}
   {rows.map((row,index)=>row.error&&<div key={row.id} className="returns-command-error" role="alert"><strong>Linha {index+1}: </strong>{row.error}<button type="button" disabled={Boolean(busy)||refreshing} onClick={()=>void refresh()}>{refreshing?'Atualizando protocolo...':'Atualizar protocolo mantendo rascunhos'}</button></div>)}
