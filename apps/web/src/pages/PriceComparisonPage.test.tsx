@@ -82,6 +82,122 @@ describe("Importação UUF", () => {
 });
 
 describe("Equivalência de peças", () => {
+  it("reconhece G5SPLUS e herda NOTE em compatibilidades como NOTE5/5PRO", () => {
+    const stock = [
+      { sku: "g5splus", model: "MT-G5S PLUS", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "g5s", model: "MT-G5S", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "note5pro", model: "MI-NOTE 5 PRO", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    const offer = (name: string) => ({ id: "fff", code: "", name, price: 35 });
+    expect(matchCatalog(offer("FRONTAL MOTOROLA G5SPLUS (D)金"), stock).candidates.map(item => item.sku)).toEqual(["g5splus"]);
+    expect(matchCatalog(offer("FRONTAL XIAOMI NOTE5/5PRO"), stock).candidates.map(item => item.sku)).toEqual(["note5pro"]);
+    expect(modelKeys("FRONTAL MOTOROLA G8POWERLITE")).toEqual(modelKeys("MT-G8 POWER LITE"));
+  });
+
+  it("reconhece T39/T44 como referências LG abreviadas sem misturar códigos", () => {
+    const stock = [
+      { sku: "t39", model: "[BATERIA] LG BL-T39 Q7/K40", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "t44", model: "[BATERIA] LG BLT44 K50/K51/BL-T44", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    expect(matchCatalog({ id: "fff", code: "", name: "BATERIA BATERIA K12PLUS/T39 DIAMONDS", price: 35 }, stock).candidates.map(item => item.sku)).toEqual(["t39"]);
+    expect(matchCatalog({ id: "fff", code: "", name: "BATERIA BATERIA K40S/T44 DIAMONDS", price: 35 }, stock).candidates.map(item => item.sku)).toEqual(["t44"]);
+  });
+
+  it("ignora códigos de cor e espaços omitidos no modelo da frontal", () => {
+    const stock = [{ sku: "g7", model: "MT-G7 PLAY * COM ARO * PREMIER", quality: "PREMIER", price: 46, stockQuantity: 10 }];
+    expect(matchCatalog({ id: "fff", code: "377", name: "FRONTAL MOTOROLA G7PLAY COM ARO (P)黑 DIAMONDS", price: 35 }, stock).candidates.map(item => item.sku)).toEqual(["g7"]);
+    expect(modelKeys("FRONTAL XIAOMI NOTE13 4G OLED DIAMONDS(A)蓝")).toEqual(["note13 4g"]);
+  });
+
+  it("reconhece REDMI13C sem confundir Redmi A3 com Mi A3", () => {
+    const stock = [
+      { sku: "13c", model: "MI-REDMI 13C 4G/13C 5G * COM ARO * PREMIER MAX", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "redmi-a3", model: "MI-REDMI A3 * COM ARO *", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "mi-a3", model: "MI-MI A3/CC9E", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    const offer = (name: string) => ({ id: "fff", code: "", name, price: 35 });
+    expect(matchCatalog(offer("FRONTAL XIAOMI REDMI13C COM ARO"), stock).candidates.map(item => item.sku)).toEqual(["13c"]);
+    expect(matchCatalog(offer("FRONTAL XIAOMI REDMIA3"), stock).candidates.map(item => item.sku)).toEqual(["redmi-a3"]);
+    expect(matchCatalog(offer("FRONTAL XIAOMI MiA3"), stock).candidates.map(item => item.sku)).toEqual(["mi-a3"]);
+    expect(missingReason(offer("FRONTAL XIAOMI MiA3"), indexCatalog(stock.filter(item => item.sku !== "mi-a3"), false))).toBe("model");
+  });
+
+  it("preserva compatibilidades agrupadas entre Redmi e Poco", () => {
+    const stock = [{ sku: "9a", model: "MI-REDMI 9A/9C/10A * COM ARO *", quality: null, price: 46, stockQuantity: 10 }];
+    expect(matchCatalog({ id: "fff", code: "", name: "FRONTAL XIAOMI 9A/9C/10A/POCO C3/C31 ORI", price: 35 }, stock).candidates.map(item => item.sku)).toEqual(["9a"]);
+  });
+
+  it("reconhece rede após PRO e impede 4G/5G cruzados com PRIME repetido", () => {
+    expect(modelKeys("FRONTAL XIAOMI NOTE13PRO5G")).toEqual(["note13 pro 5g"]);
+    expect(modelKeys("FRONTAL XIAOMI REDMI10 4G/REDMI10 PRIME")).toEqual(["10 4g"]);
+    const stock = [
+      { sku: "4g", model: "MI-NOTE 13 PRO 4G COM ARO", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "5g", model: "MI-NOTE 13 PRO 5G COM ARO", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    expect(matchCatalog({ id: "fff", code: "", name: "FRONTAL XIAOMI NOTE13PRO5G COM ARO", price: 35 }, stock).candidates.map(item => item.sku)).toEqual(["5g"]);
+  });
+
+  it("entende C/R como com aro e S/R como sem aro", () => {
+    const stock = [
+      { sku: "frame", model: "MT-G41 COM ARO", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "no-frame", model: "MT-G41", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    const offer = (frame: string) => ({ id: "fff", code: "", name: `FRONTAL MOTOROLA G41 INCEL ${frame} DIAMONDS`, price: 35 });
+    expect(matchCatalog(offer("C/R"), stock).candidates.map(item => item.sku)).toEqual(["frame"]);
+    expect(matchCatalog(offer("S/R"), stock).candidates.map(item => item.sku)).toEqual(["no-frame"]);
+  });
+
+  it("aceita a referência Samsung abreviada e mantém sufixos explícitos diferentes separados", () => {
+    const stock = [
+      { sku: "4g", model: "[BATERIA] SAMSUNG BA515 A51 4G", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "5g", model: "[BATERIA] SAMSUNG BA516 A51 5G", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "different-suffix", model: "[BATERIA] SAMSUNG EB-BA515ABU A51", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    expect(matchCatalog({ id: "lzh", code: "EB-BA515ABY", name: "BATERIA SAMSUNG A51", price: 35 }, stock).candidates.map(item => item.sku)).toEqual(["4g"]);
+    expect(comparisonNote({ id: "lzh", code: "EB-BA515ABY", name: "BATERIA SAMSUNG A51", price: 35 }, stock[0]!)).toContain("Referência XP abreviada");
+  });
+
+  it("reconhece abreviações numéricas Samsung e erros confirmados de digitação do cadastro", () => {
+    const stock = [
+      { sku: "a71", model: "[BATERIA] SAMSUNG A715 A71", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "a50", model: "[BATERIA] SAMSUNG EB-BAA505ABU A20/A30/A30S/A50", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "a31", model: "[BATERIA] SAMSUNG EB-A315ABY A31/A32 4G", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    const offer = (code: string, name: string) => ({ id: "lzh", code, name: "BATERIA SAMSUNG " + name, price: 35 });
+    expect(matchCatalog(offer("EB-BA715ABY", "A71"), stock).candidates.map(item => item.sku)).toEqual(["a71"]);
+    expect(matchCatalog(offer("EB-BA505ABU", "A20/A30/A30S/A50"), stock).candidates.map(item => item.sku)).toEqual(["a50"]);
+    expect(matchCatalog(offer("EB-BA315ABY", "A31/A32"), stock).candidates.map(item => item.sku)).toEqual(["a31"]);
+  });
+
+  it("não interpreta IDs de celulares no meio da lista como códigos da bateria", () => {
+    const stock = [{ sku: "a10s", model: "[BATERIA] SAMSUNG A10s A10S/A107/A20S/A207", quality: null, price: 46, stockQuantity: 10 }];
+    expect(matchCatalog({ id: "lzh", code: "SCUD-WT-N6", name: "BATERIA SAMSUNG A10S/A20S", price: 35 }, stock).candidates.map(item => item.sku)).toEqual(["a10s"]);
+  });
+
+  it("não mistura J5 com J5 Prime nem touch de iPad com frontal de iPhone", () => {
+    const stock = [
+      { sku: "prime", model: "SM-J5 PRIME", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "iphone8", model: "IP-8G", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    const offer = (name: string) => ({ id: "fff", code: "", name, price: 35 });
+    expect(matchCatalog(offer("FRONTAL SAMSUNG J5 INCELL(D)金"), stock).candidates).toEqual([]);
+    expect(matchCatalog(offer("FRONTAL SAMSUNG J5PRIME (P)黑"), stock).candidates.map(item => item.sku)).toEqual(["prime"]);
+    expect(matchCatalog(offer("FRONTAL IPHONE TOUCH IPAD 7/8 PRETO"), stock).candidates).toEqual([]);
+  });
+
+  it("separa célula sem flex de bateria completa e sinaliza marcas contraditórias", () => {
+    const stock = [
+      { sku: "xr", model: "[BATERIA] IPHONE XR", quality: null, price: 46, stockQuantity: 10 },
+      { sku: "realme", model: "REALME C75 COM ARO", quality: null, price: 46, stockQuantity: 10 },
+    ];
+    const cell = { id: "fff", code: "", name: "BATERIA Bateria XR SEM FLEX DIAMONDS", price: 35 };
+    const contradiction = { id: "fff", code: "", name: "FRONTAL INFINIX REALME C75 COM ARO", price: 35 };
+    expect(matchCatalog(cell, stock).candidates).toEqual([]);
+    expect(missingReason(cell, indexCatalog(stock, false))).toBe("model");
+    expect(matchCatalog(contradiction, stock).candidates).toEqual([]);
+    expect(missingReason(contradiction, indexCatalog(stock, false))).toBe("brand");
+  });
+
   it("compara a bateria pelo código mesmo com descrições diferentes", () => {
     const stock = [{ sku: "bn31", model: "[BATERIA] XIAOMI BN31 MI5X/NOTE 5A", quality: null, price: 45, stockQuantity: 10 }];
     const offer = { id: "lzh", code: "BN31", name: "BATERIA XIAOMI REDMI A1/S2", price: 35 };
@@ -92,7 +208,11 @@ describe("Equivalência de peças", () => {
     const stock = [{ sku: "bn56", model: "[BATERIA] XIAOMI BN56 REDMI A1", quality: null, price: 49, stockQuantity: 10 }];
     const offer = { id: "lzh", code: "BN31", name: "BATERIA XIAOMI REDMI A1", price: 35 };
     expect(matchCatalog(offer, stock).candidates).toEqual([]);
-    expect(missingReason(offer, indexCatalog(stock, false))).toBe("model");
+    expect(missingReason(offer, indexCatalog(stock, false))).toBe("code");
+    const match = compareCatalogItem(offer, indexCatalog(stock), indexCatalog(stock, false));
+    const html = renderToStaticMarkup(<table><tbody><PriceComparisonRows row={match} /></tbody></table>);
+    expect(html).toContain("Revisar código da bateria");
+    expect(html).not.toContain("Só sem estoque");
   });
 
   it("remove o código da descrição XP para comparar modelos quando não há código de origem", () => {
