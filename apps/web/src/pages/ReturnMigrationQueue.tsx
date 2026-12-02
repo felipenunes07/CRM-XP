@@ -20,7 +20,7 @@ export function ReturnMigrationQueue({data,token,canReview,queuePage,onQueuePage
  </section>;
 }
 function GroupReview({group:g,data,token,onSaved,loading}:{group:ReturnMigrationGroup;data:ReturnLegacyPage;token:string;onSaved:()=>void;loading:boolean}){
- const form=useRef<HTMLFormElement>(null);useEffect(()=>{form.current?.scrollIntoView({block:'start'});form.current?.focus({preventScroll:true});},[]);
+ const form=useRef<HTMLFormElement>(null);useEffect(()=>{form.current?.closest('section')?.scrollIntoView({block:'start'});form.current?.focus({preventScroll:true});},[]);
  const [requestId]=useState(()=>crypto.randomUUID()),[mode,setMode]=useState('history'),[search,setSearch]=useState(g.customerCode),qc=useQueryClient();
  const protocols=useQuery({queryKey:['return-link-protocols',search],queryFn:()=>api.returnQueue(token,{search,page:1,stage:'all',mine:'false'}),enabled:mode==='link'});
  const mutation=useMutation({mutationFn:(input:Record<string,unknown>)=>api.reviewReturnMigrationGroup(token,input),retry:false,onSuccess:onSaved,onError:()=>void qc.invalidateQueries({queryKey:['return-link-protocols']})});
