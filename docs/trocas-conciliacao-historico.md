@@ -20,6 +20,7 @@ Os técnicos continuam trabalhando nas peças e testes atribuídos a eles. A con
 - Um protocolo operacional só é vinculado automaticamente quando há referência explícita TR, mesmo cliente e quantidades por SKU compatíveis com peças já identificadas. Similaridade de nome ou data não basta.
 - Movimentos históricos assinados permanecem históricos. Contrapartidas de bateria só são reconhecidas se a conta de baterias daquele cliente fechar exatamente em zero com sua origem documentada.
 - Notas de análise técnica, identidade ausente, divergências e documentos financeiros sem comprovação suficiente ficam para conferência.
+- Novos documentos que deixam saldo aberto após a parte já compensada da conta permanecem pendentes. Se forem posteriores ao arquivo financeiro, aguardam atualização automática; quando o financeiro alcançar a data e faltar contrapartida, seguem para conferência. O histórico anterior já compensado não é reaberto por esse novo lançamento.
 - Toda decisão registra regra, origem e evidência. A repetição da mesma comparação não duplica decisões ou operações. Mudanças relevantes preservam a decisão anterior para auditoria.
 - A origem de trocas é consultada a cada dois minutos; a fonte financeira é atualizada em processo separado, conforme o intervalo financeiro configurado (padrão cinco minutos), e dispara nova conciliação. Falhas conservam a última leitura válida.
 

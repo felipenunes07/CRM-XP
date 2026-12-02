@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {isReturnCreditPaymentType} from './returnFinancialProjection.js';
 
-export const RETURN_LEGACY_MIGRATION_RULE='documentary-history-v1';
+export const RETURN_LEGACY_MIGRATION_RULE='documentary-history-v2';
 export type MigrationStatus='template'|'historical'|'financial_linked'|'protocol_linked'|'needs_review'|'waiting_finance';
 export interface MigrationSourceRow {
  id:string;fingerprint:string;occurrence:number;document:string;customer_code:string;customer_name:string;
@@ -30,6 +30,11 @@ export function planReturnLegacyMigration(rows:MigrationSourceRow[],payments:Mig
  const groups=new Map<string,MigrationSourceRow[]>(),byPayment=new Map<string,MigrationPayment[]>();
  const batteries=new Map<string,MigrationSourceRow[]>();for(const r of rows)if(normalize(r.raw_payload.M)==='BATERIAS'){const key=normalize(r.customer_code);const list=batteries.get(key);if(list)list.push(r);else batteries.set(key,[r]);}
  for(const r of rows){const key=groupKey(r);const list=groups.get(key);if(list)list.push(r);else groups.set(key,[r]);}
+ // Preserve balanced documentary history, but keep newly outstanding source documents visible.
+ // Balance is only accounting evidence; it never asserts a physical delivery or case closure.
+ const accounts=new Map<string,Array<{key:string;date:string;amount:bigint}>>(),unsettled=new Map<string,string>();
+ for(const [key,rs] of groups){const customer=normalize(rs[0]!.customer_code),amounts=rs.map(r=>integerCents(r.amount_cents));if(!customer||rs.some(r=>!validDate(r.occurred_on))||amounts.some(a=>a===null))continue;const entry={key,date:rs[0]!.occurred_on,amount:amounts.reduce<bigint>((sum,a)=>sum+a!,0n)},account=accounts.get(customer);if(account)account.push(entry);else accounts.set(customer,[entry]);}
+ for(const account of accounts.values()){account.sort((a,b)=>a.date.localeCompare(b.date));let balance=0n,lastBalanced=-1;for(let i=0;i<account.length;i++){balance+=account[i]!.amount;if(balance===0n)lastBalanced=i;}if(balance!==0n)for(const entry of account.slice(lastBalanced+1))unsettled.set(entry.key,String(balance));}
  for(const p of payments){const amount=decimalCents(p.amount);if(!amount||amount<0n||!isReturnCreditPaymentType(p.payment_type)||!String(p.payment_number??'').trim()||typeof p.payment_date!=='string'||!validDate(p.payment_date.slice(0,10)))continue;const key=JSON.stringify([normalize(p.customer_code),p.payment_date.slice(0,10),String(amount)]);const list=byPayment.get(key);if(list)list.push(p);else byPayment.set(key,[p]);}
  const matches=new Map<string,MigrationPayment>(),candidates=new Map<string,MigrationPayment[]>(),reverse=new Map<string,string[]>();
  for(const [key,rs] of groups){
@@ -87,8 +92,9 @@ export function planReturnLegacyMigration(rows:MigrationSourceRow[],payments:Mig
    else if(usage(r)&&amount!>0n&&!p){status=!financeThrough||r.occurred_on>financeThrough?'waiting_finance':'needs_review';reasonCode=status==='waiting_finance'?'finance_refresh_pending':'financial_counterpart_missing';reason=status==='waiting_finance'?'O arquivo financeiro é anterior a este lançamento. A conciliação será repetida após a atualização.':'Uso ou transferência de crédito da origem sem uma contrapartida financeira única de mesmo cliente, data e valor.';}
    else if(quantity===0&&amount!==0n&&!usage(r)&&!adjustment(r)){status='needs_review';reasonCode='financial_row_unknown';reason='Movimento financeiro sem tipo conhecido na origem; conferir a referência antes de vincular.';}
    else if(quantity===0&&amount===0n&&!usage(r)&&!(refused>0&&r.description.trim()&&note)){status='needs_review';reasonCode='zero_row_unidentified';reason='Linha sem quantidade ou valor reconhecível; conferir o que ela representa.';}
+   if(status==='historical'&&quantity<0&&!p&&!target&&unsettled.has(key)){status=!financeThrough||r.occurred_on>financeThrough?'waiting_finance':'needs_review';reasonCode=status==='waiting_finance'?'finance_refresh_pending':'source_balance_unsettled';reason=status==='waiting_finance'?'Novo documento ainda com saldo em aberto na origem e posterior ao arquivo financeiro. A comparação será repetida automaticamente.':'Documento com saldo em aberto na origem, sem contrapartida financeira única. Conferir o acerto ou o atendimento correspondente.';evidence.sourceBalanceCents=unsettled.get(key);}
    if(p){evidence.payment={customerCode:p.customer_code,paymentKey:p.payment_key,number:p.payment_number,date:p.payment_date.slice(0,10),amount:p.amount,type:p.payment_type,snapshotId:p.snapshot_id};if(status==='historical'){status='financial_linked';reasonCode='financial_exact_match';reason='Documento conciliado com lançamento financeiro existente: mesmo cliente, data, valor exato e tipo de troca; correspondência única.';}}
-   else if((candidates.get(key)?.length??0)>1){evidence.financialCandidates=candidates.get(key)!.map(p=>({key:p.payment_key,number:p.payment_number,amount:p.amount}));if(status==='historical'){status='needs_review';reasonCode='financial_reference_ambiguous';reason='Há mais de um lançamento financeiro compatível; nenhum vínculo foi escolhido automaticamente.';}}
+   else if((candidates.get(key)?.length??0)>1){evidence.financialCandidates=candidates.get(key)!.map(p=>({key:p.payment_key,number:p.payment_number,amount:p.amount}));if(status==='historical'||status==='waiting_finance'){status='needs_review';reasonCode='financial_reference_ambiguous';reason='Há mais de um lançamento financeiro compatível; nenhum vínculo foi escolhido automaticamente.';}}
    if(target&&!protocolIssue&&status!=='needs_review'&&status!=='waiting_finance'&&status!=='template'){status='protocol_linked';reasonCode='explicit_protocol_match';reason='Protocolo citado na origem, cliente, SKUs e quantidades da remessa conferidos.';evidence.protocol={id:target.id,number:target.protocol,version:target.version};}
    const decision={rowId:r.id,fingerprint:r.fingerprint,occurrence:r.occurrence,groupKey:key,status,reasonCode,reason,caseId:status==='protocol_linked'?target!.id:null,evidence};
    // Snapshot IDs/version counters identify provenance but do not cause identical daily decisions to duplicate.
