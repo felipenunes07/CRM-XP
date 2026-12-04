@@ -94,7 +94,10 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
     ('CL-TESTE','C-CANCEL',3,50,'supabase_2026','2026-12-01','ORDER-C','Cancelado','SM-A20'),
     ('CL-OTHER','Y-OTHER',4,50,'supabase_2026','2026-12-01','ORDER-O','VALID','SM-A20'),
     ('CL-TESTE','ONLY-SALE',1,60,'supabase_2026','2026-12-02','ORDER-S','VALID','SM-A20 fora do catálogo')`);
-   const response=await get('/product-catalog?search=a20&caseId='+d.id);expect(response.status,response.body.message).toBe(200);
+   await pool.query("UPDATE resolved_sales_raw SET source_customer_code=customer_code");
+   await pool.query("INSERT INTO customer_identity_corrections VALUES('CL-OLD','CL-TESTE')");
+   await pool.query("INSERT INTO resolved_sales_raw(customer_code,sku,quantity,unit_price,source_system,sale_date,order_number,order_status,item_description,source_customer_code) VALUES('CL-TESTE','CORRECTED',1,10,'supabase_2026','2026-11-19','CORRECTION-1','VALID','A20 corrected customer','CL-OLD'),('CL-OTHER','ONLY-OTHER',1,10,'supabase_2026','2026-11-19','CORRECTION-2','VALID','A20 belongs to another customer','CL-OLD')");
+   const response=await get('/product-catalog?search=a20&caseId='+d.id);expect(response.status,response.body.message).toBe(200);expect(response.body.find((r:any)=>r.sku==='CORRECTED').purchasedByCustomer).toBe(true);expect(response.body.some((r:any)=>r.sku==='ONLY-OTHER')).toBe(false);
    const rows=response.body,bySku=new Map(rows.map((r:any)=>[r.sku,r]));
    for(const sku of ['Z-BOUGHT','H-HISTORY','NEW-ALIAS','ONLY-SALE'])expect(bySku.get(sku)).toMatchObject({purchasedByCustomer:true});
    for(const sku of ['A-GENERAL','C-CANCEL','I-INVALID','Y-OTHER'])expect(bySku.get(sku)).toMatchObject({purchasedByCustomer:false});
@@ -152,7 +155,8 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
       CREATE TABLE whatsapp_instances(id uuid PRIMARY KEY,display_label text,phone_number text,status text,is_default boolean,assigned_user_id uuid,assigned_user_name text,last_health_status text,provider text,instance_name text,evolution_base_url text,evolution_api_key text,uazapi_base_url text,uazapi_token text);
       CREATE TABLE customer_credit_snapshots(id uuid PRIMARY KEY,is_active boolean);
       CREATE TABLE customer_credit_payment_entries(snapshot_id uuid,customer_id uuid,payment_key text,amount numeric,payment_number text,payment_type text);
-      CREATE TABLE resolved_sales_raw(customer_code text,sku text,quantity numeric,unit_price numeric,source_system text,sale_date date,order_number text,order_status text,item_description text);
+      CREATE TABLE resolved_sales_raw(customer_code text,sku text,quantity numeric,unit_price numeric,source_system text,sale_date date,order_number text,order_status text,item_description text,source_customer_code text);
+      CREATE TABLE customer_identity_corrections(source_customer_code text,canonical_customer_code text);
       INSERT INTO profiles VALUES('${operatorId}','isis@test.invalid','Isis','operacional',true);
       INSERT INTO profiles VALUES('10000000-0000-4000-8000-000000000002','tech@test.invalid','Técnico de teste','viewer',true);
       INSERT INTO customers VALUES('${customerId}','CL-TESTE','Cliente de teste');`);
@@ -173,7 +177,7 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
     await pool.query("TRUNCATE return_attachments,return_events,return_items,return_cases,return_commands RESTART IDENTITY CASCADE");
     await pool.query("DELETE FROM user_permissions");
     await pool.query("INSERT INTO user_permissions VALUES('10000000-0000-4000-8000-000000000002','returns.view',true),('10000000-0000-4000-8000-000000000002','returns.manage',true)");
-    await pool.query('TRUNCATE return_legacy_revisions,return_legacy_exclusions,return_legacy_links,return_price_overrides,return_legacy_archives,resolved_sales_raw,customer_credit_payment_entries,customer_credit_snapshots,whatsapp_instances CASCADE');
+    await pool.query('TRUNCATE return_legacy_revisions,return_legacy_exclusions,return_legacy_links,return_price_overrides,return_legacy_archives,resolved_sales_raw,customer_identity_corrections,customer_credit_payment_entries,customer_credit_snapshots,whatsapp_instances CASCADE');
     await pool.query("UPDATE return_transition_settings SET authority='parallel',last_error='',last_success_at=NULL,coordinator_id=NULL,version=1");
     vi.mocked(sendWhatsappInstanceTextMessage).mockReset().mockResolvedValue({key:{id:'provider-test-message'}});
   });

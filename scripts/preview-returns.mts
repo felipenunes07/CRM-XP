@@ -51,6 +51,8 @@ if(!(await pool.query('SELECT id FROM return_legacy_revisions LIMIT 1')).rowCoun
 }
 await pool.query("INSERT INTO whatsapp_instances(id,display_label,phone_number,status,is_default,provider,instance_name,evolution_base_url,evolution_api_key) VALUES('30000000-0000-4000-8000-000000000001','TESTE LOCAL — NÃO ENVIAR','5500000000000','ACTIVE',false,'EVOLUTION','TEST-LOCAL','https://provider.invalid','invalid') ON CONFLICT DO NOTHING");
 await pool.query('ALTER TABLE resolved_sales_raw ADD COLUMN IF NOT EXISTS item_description text');
+await pool.query('ALTER TABLE resolved_sales_raw ADD COLUMN IF NOT EXISTS source_customer_code text');
+await pool.query('CREATE TABLE IF NOT EXISTS customer_identity_corrections(source_customer_code text,canonical_customer_code text)');
 await pool.query(returnFinanceProjectionMigration);
 if (!(await pool.query("SELECT to_regclass('return_legacy_migration_reviews') AS name")).rows[0].name) await pool.query(returnLegacyMigrationReview);
 const port=Number(process.env.RETURN_PREVIEW_PORT??15439);

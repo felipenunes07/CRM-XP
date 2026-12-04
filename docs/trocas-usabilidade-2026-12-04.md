@@ -15,8 +15,10 @@ Use somente PostgreSQL e URLs locais de teste com `scripts/preview-returns.mts`.
 - `scripts/verify-returns-intuitive.cjs`: autocomplete por cliente, escolha pelo teclado, rascunho, primeira peça visível em 1366×768, sequência da fábrica, retorno antes do parecer, formulário sem rolagem lateral e celular.
 - `scripts/verify-returns-complete.cjs`: lote com dois clientes, retorno parcial, créditos independentes de cliente e fornecedor, retirada/despacho, custódia e encerramento bloqueado até quitar as pendências.
 - `scripts/verify-returns-command-rows.cjs`: resposta perdida, repetição da mesma requisição, atualização concorrente e preservação do segundo rascunho sem duplicar fatos.
-- Integração de `returnService.integration.test.ts`: catálogo por cliente, fontes de venda e aliases, compras canceladas/inválidas, permissões e ausência de efeitos financeiros na consulta.
+- Integração de `returnService.integration.test.ts`: catálogo por cliente, fontes de venda e aliases, clientes corrigidos sem misturar compras, compras canceladas/inválidas, permissões e ausência de efeitos financeiros na consulta.
 - Testes de `returnWorksheet`, `returnIdentification`, `returnFactoryView`, `ReturnWorkSummary` e `ReturnNativePanel`.
 - Builds de API/web e `scripts/verify-return-migration-prefix.mjs`. Nenhuma migração adicionada.
 
 Os testes de operações completas criam dados fictícios exclusivamente no ambiente isolado. A conferência em produção usa consultas e navegação sem salvar lançamentos de teste.
+
+A consulta de sugestões restringe os códigos de origem antes de aplicar a identidade corrigida do cliente e reutiliza as vendas filtradas. A comparação somente de leitura em produção confirmou as mesmas sugestões em cinco pares de consultas.
