@@ -1,5 +1,5 @@
 import type {
-  ReturnExecutionInputMap,ReturnBatchInput,ReturnFactoryAvailable,ReturnFactoryBatch,ReturnFactoryBatchList,
+  ReturnCatalogProduct,ReturnExecutionInputMap,ReturnBatchInput,ReturnFactoryAvailable,ReturnFactoryBatch,ReturnFactoryBatchList,
   AutomationActivityQuery, AutomationActivityResponse,
   ProspectRemarketingInput, ProspectRemarketingSettings,
   LiliReactivationPreview,
@@ -541,7 +541,7 @@ export const api = {
   returnSaleSources(token:string,id:string,itemId:string,search=''){return request<Array<{sourceKey:string;saleReference:string;saleLine:string;saleDate:string;sku:string;originalQuantity:number;remainingQuantity:number;unitCents:number}>>(`/api/returns/${id}/sale-sources/${itemId}?search=${encodeURIComponent(search)}`,{},token);},
   returnReasonRules(token:string){return request<Array<{code:string;label:string;outcome:ReturnItemInput['outcome']}>>('/api/returns/reason-rules',{},token);},
   saveReturnItemSheet(token:string,id:string,input:import('@olist-crm/shared').ReturnItemSheetInput){return request<ReturnDetail>(`/api/returns/${id}/items-sheet`,{method:'POST',body:JSON.stringify(input)},token);},
-  returnProductCatalog(token:string,search:string){return request<Array<{sku:string;model:string;color:string;quality:string;frame:string;manufacturer:string}>>(`/api/returns/product-catalog?search=${encodeURIComponent(search)}`,{},token);},
+  returnProductCatalog(token:string,search:string,caseId?:string){return request<ReturnCatalogProduct[]>(`/api/returns/product-catalog?search=${encodeURIComponent(search)}${caseId?'&caseId='+encodeURIComponent(caseId):''}`,{},token);},
   returnPriceCatalog(token:string,search=''){return request<Array<{sku:string;unitCents:number;version:number;reason:string;authorName:string;updatedAt:string}>>(`/api/returns/price-catalog?search=${encodeURIComponent(search)}`,{},token);},
   saveReturnPrice(token:string,input:{sku:string;unitCents:number;version:number;reason:string}){return request('/api/returns/price-catalog',{method:'POST',body:JSON.stringify(input)},token);},
   returnCreditQuote(token:string,id:string,sourceId:string){return request<ReturnCreditQuote>(`/api/returns/${id}/credit-quote/${sourceId}`,{},token);},
@@ -570,6 +570,7 @@ export const api = {
     return request<ReturnFactoryAvailable[]>(`/api/returns/factory-available?search=${encodeURIComponent(search)}`,{},token);
   },
   returnFactoryBatches(token:string,search='',page=1){return request<ReturnFactoryBatchList>(`/api/returns/factory-batches?search=${encodeURIComponent(search)}&page=${page}`,{},token);},
+  returnFactoryBatch(token:string,id:string){return request<ReturnFactoryBatch>(`/api/returns/factory-batches/${id}`,{},token);},
   dispatchReturnFactory(token:string,input:ReturnBatchInput){return request<ReturnFactoryBatch>('/api/returns/factory-batches',{method:'POST',body:JSON.stringify(input)},token);},
   cancelReturnFactory(token:string,id:string,input:{requestId:string;reason:string;cases:Array<{id:string;version:number}>}){return request<ReturnFactoryBatch>(`/api/returns/factory-batches/${id}/cancel`,{method:'POST',body:JSON.stringify(input)},token);},
   returnLookups(token: string, search = "") {

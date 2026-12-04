@@ -1,4 +1,4 @@
-import {RETURN_OUTCOME_LABELS,type ReturnItem,type ReturnItemInput,type ReturnItemChange} from '@olist-crm/shared';
+import {RETURN_OUTCOME_LABELS,type ReturnCatalogProduct,type ReturnItem,type ReturnItemInput,type ReturnItemChange} from '@olist-crm/shared';
 export type ItemFields=Omit<ReturnItemInput,'version'>;
 export interface SheetRow {id:string;base:ItemFields|null;fields:ItemFields;removed:boolean}
 export const FIELD_LABELS:Record<keyof ItemFields,string>={model:'Modelo',sku:'SKU',frame:'Aro',color:'Cor',quantity:'Quantidade',manufacturer:'Fábrica',seal:'Selo',reasonCode:'Motivo selecionado',outcome:'Resultado',testNotes:'Teste realizado',reason:'Motivo / observação',customerReportedDefect:'Defeito informado pelo cliente',customerEvidenceReference:'Vídeo ou documento do cliente',testFinding:'Constatação no teste',routingOverride:'Autorização de exceção',factoryCode:'Código da fábrica'};
@@ -6,6 +6,10 @@ export function itemFields(item?:Partial<ReturnItem>):ItemFields{return {model:i
 export const sameFields=(a:ItemFields|null,b:ItemFields|null)=>JSON.stringify(a)===JSON.stringify(b);
 export const rowFromItem=(item:ReturnItem):SheetRow=>({id:item.id,base:itemFields(item),fields:itemFields(item),removed:false});
 export const emptyRow=():SheetRow=>({id:crypto.randomUUID(),base:null,fields:itemFields(),removed:false});
+export function identificationPatch(product:ReturnCatalogProduct,current:ItemFields):Partial<ItemFields>{
+ if(!product.model.trim())return {sku:product.sku};
+ return {model:product.model,sku:product.sku,frame:product.frame,color:product.color,manufacturer:product.manufacturer||current.manufacturer};
+}
 export function rowChanged(row:SheetRow){return row.base?row.removed||!sameFields(row.base,row.fields):!row.removed&&!sameFields(row.fields,itemFields());}
 export function sheetChanges(rows:SheetRow[]):ReturnItemChange[]{return rows.filter(rowChanged).map(r=>r.removed?{kind:'remove',id:r.id}:{kind:r.base?'update':'add',id:r.id,fields:r.fields});}
 export function rowErrors(row:SheetRow):string[]{

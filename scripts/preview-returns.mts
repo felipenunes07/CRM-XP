@@ -30,7 +30,7 @@ await pool.query(`CREATE TABLE IF NOT EXISTS profiles(id uuid PRIMARY KEY,email 
   CREATE TABLE IF NOT EXISTS whatsapp_instances(id uuid PRIMARY KEY,display_label text,phone_number text,status text,is_default boolean,assigned_user_id uuid,assigned_user_name text,last_health_status text,provider text,instance_name text,evolution_base_url text,evolution_api_key text,uazapi_base_url text,uazapi_token text);
   CREATE TABLE IF NOT EXISTS customer_credit_snapshots(id uuid PRIMARY KEY,is_active boolean);
   CREATE TABLE IF NOT EXISTS customer_credit_payment_entries(snapshot_id uuid,customer_id uuid,payment_key text,amount numeric,payment_number text,payment_type text);
-  CREATE TABLE IF NOT EXISTS resolved_sales_raw(customer_code text,sku text,quantity numeric,unit_price numeric,source_system text,sale_date date,order_number text,order_status text);
+  CREATE TABLE IF NOT EXISTS resolved_sales_raw(customer_code text,sku text,quantity numeric,unit_price numeric,source_system text,sale_date date,order_number text,order_status text,item_description text);
   INSERT INTO profiles VALUES('00000000-0000-0000-0000-000000000001','admin@test.invalid','Administrador Local','admin',true),
     ('10000000-0000-4000-8000-000000000001','isis@test.invalid','Isis','operacional',true),
     ('10000000-0000-4000-8000-000000000002','triagem@test.invalid','Técnico de demonstração','operacional',true)
@@ -50,6 +50,7 @@ if(!(await pool.query('SELECT id FROM return_legacy_revisions LIMIT 1')).rowCoun
  await pool.query("INSERT INTO return_legacy_rows(revision_id,sheet,row_number,fingerprint,anchor,occurrence,document,customer_code,customer_name,occurred_on,sku,description,signed_quantity,amount_cents,raw_status,raw_payload) VALUES($1,'DEFEITOS',2,'preview-fingerprint','preview-anchor',1,'DEF-TESTE-LOCAL','CL-TESTE','Cliente de demonstração','2026-11-17','CX156-1','Tela de teste',-1,-5000,'EM ANALISE','{}')",[revision.id]);
 }
 await pool.query("INSERT INTO whatsapp_instances(id,display_label,phone_number,status,is_default,provider,instance_name,evolution_base_url,evolution_api_key) VALUES('30000000-0000-4000-8000-000000000001','TESTE LOCAL — NÃO ENVIAR','5500000000000','ACTIVE',false,'EVOLUTION','TEST-LOCAL','https://provider.invalid','invalid') ON CONFLICT DO NOTHING");
+await pool.query('ALTER TABLE resolved_sales_raw ADD COLUMN IF NOT EXISTS item_description text');
 await pool.query(returnFinanceProjectionMigration);
 if (!(await pool.query("SELECT to_regclass('return_legacy_migration_reviews') AS name")).rows[0].name) await pool.query(returnLegacyMigrationReview);
 const port=Number(process.env.RETURN_PREVIEW_PORT??15439);
