@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {useQuery} from '@tanstack/react-query';
 import type {ReturnCatalogProduct} from '@olist-crm/shared';
 import {api} from '../lib/api';
+import {toLayoutPx} from '../lib/appZoom';
 
 export function ReturnProductInput({token,caseId,label,value,disabled,onChange,onSelect}:{token:string;caseId:string;label:string;value:string;disabled:boolean;onChange:(value:string)=>void;onSelect:(product:ReturnCatalogProduct)=>void}){
  const input=useRef<HTMLInputElement>(null),popup=useRef<HTMLDivElement>(null),id=useId(),term=value.trim().slice(0,150);
@@ -12,7 +13,7 @@ export function ReturnProductInput({token,caseId,label,value,disabled,onChange,o
  const visible=open&&!disabled&&term.length>=2,ready=term===search&&!query.isFetching,products=ready?query.data??[]:[];
  useLayoutEffect(()=>{
   if(!visible)return;
-  const place=()=>{const r=input.current?.getBoundingClientRect();if(!r)return;if(r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth){setOpen(false);return;}const width=Math.min(550,innerWidth-24),below=innerHeight-r.bottom-12,above=below<180&&r.top>below;setPosition({left:Math.max(12,Math.min(r.left,innerWidth-width-12)),width,maxHeight:Math.min(320,Math.max(90,above?r.top-12:below)),...(above?{bottom:innerHeight-r.top+4}:{top:r.bottom+4})});};
+  const place=()=>{const r=input.current?.getBoundingClientRect();if(!r)return;if(r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth){setOpen(false);return;}const width=Math.min(550,innerWidth-24),below=innerHeight-r.bottom-12,above=below<180&&r.top>below;setPosition({left:toLayoutPx(Math.max(12,Math.min(r.left,innerWidth-width-12))),width:toLayoutPx(width),maxHeight:toLayoutPx(Math.min(320,Math.max(90,above?r.top-12:below))),...(above?{bottom:toLayoutPx(innerHeight-r.top+4)}:{top:toLayoutPx(r.bottom+4)})});};
   const scroll=(event:Event)=>{if(event.target instanceof Node&&popup.current?.contains(event.target))return;place();};place();window.addEventListener('resize',place);window.addEventListener('scroll',scroll,true);return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',scroll,true);};
  },[visible]);
  useEffect(()=>{if(active>=0)document.getElementById(id+'-'+active)?.scrollIntoView({block:'nearest'});},[active,id]);
