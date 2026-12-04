@@ -11,7 +11,10 @@ export function deriveReturnWork(d:WorkCase,coordinator:ReturnPerson|null,jobs:W
  let phase=d.stage==='closed'?'Concluído':d.stage==='received'?'Aguardando início dos testes':d.stage==='triage'?'Em testes':'Em resolução';
  if(d.stage==='closed')return{coordinator,phase,tasks};
  if(['received','triage'].includes(d.stage)){
-  if(!d.assignee||!d.dueAt)add('assign','Definir técnico e prazo','Depois, o técnico começa os testes.',{section:'receber'},coordinator,'returns.manage','unassigned');
+  if(!d.assignee||!d.dueAt){
+   phase='Aguardando atribuição';
+   add('assign','Definir técnico e prazo','Depois, o técnico começa os testes.',{section:'receber'},coordinator,'returns.manage','unassigned');
+  }
   else add('triage',d.stage==='received'?'Iniciar os testes':'Lançar e concluir os testes',`${d.itemQuantity} de ${d.receivedQuantity} peças lançadas. Depois dos testes, a troca volta para ${coordinator?.name??'a coordenação'}.`,{section:'testar'},d.assignee,'returns.manage','action',d.dueAt);
   return{coordinator,phase,tasks};
  }

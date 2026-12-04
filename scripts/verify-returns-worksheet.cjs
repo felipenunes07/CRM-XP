@@ -21,7 +21,7 @@ async function call(route,input,method=input?'POST':'GET'){const r=await fetch(b
   let d=await call('',{requestId:uuid(),customerId:'20000000-0000-4000-8000-000000000001',receivedAt:new Date().toISOString(),declaredQuantity:5,receivedQuantity:5,volumes:1,location:'FICTÍCIO — DEMONSTRAÇÃO DE LANÇAMENTO',notes:'Teste local, sem mercadoria real'});
   d=await call('/'+d.id,{version:d.version,assigneeId:admin,dueAt:'2026-12-10T12:00:00Z',nextAction:'Testes fictícios de interface',location:d.location,receivedQuantity:5,correctionReason:''},'PATCH');
   d=await call('/'+d.id+'/actions',{version:d.version,action:'start_triage'});
-  await page.goto(front+'/trocas?protocolo='+d.id);await work().getByText('Lançar e concluir os testes',{exact:true}).waitFor();assert((await work().innerText()).includes('É sua vez'));
+  await page.goto(front+'/trocas?protocolo='+d.id);await work().getByText('Lançar e concluir os testes',{exact:true}).waitFor();assert((await work().innerText()).includes('Sua vez'));
   await page.getByRole('button',{name:'Colar do Excel',exact:true}).click();await page.getByLabel('Linhas copiadas do Excel',{exact:true}).fill('MODELO\tSKU\tARO\tCOR\tTROCA\tNÃO TROCA\tMOTIVO\nIP11 — DEMONSTRAÇÃO\tCX156-1\tS/A\tPreto\t2\t3\tInspeção de teste');await page.getByRole('button',{name:'Adicionar linhas coladas',exact:true}).click();
   assert.equal(await page.locator('.returns-sheet-table tbody tr').count(),2);
   for(const n of [1,2]){await page.getByLabel('Fábrica da linha '+n,{exact:true}).fill('XP');await page.getByLabel('Teste realizado da linha '+n,{exact:true}).fill('Teste fictício de imagem e touch para a linha '+n);}
