@@ -9,7 +9,7 @@ import "./ReturnsPage.css";
 import {ArrowLeft,ArrowRight,Plus,PackageOpen,ClipboardCheck,Truck,Search,MoreHorizontal} from 'lucide-react';
 import {RETURN_SECTIONS,type ReturnSection as ReturnStep,type ReturnWorkArea} from '@olist-crm/shared';
 import {ReturnWorksheet} from './ReturnWorksheet';
-import {ReturnWorkSummary,ReturnWorkCompact,taskRelation} from './ReturnWorkSummary';
+import {ReturnWorkSummary,ReturnWorkCompact,orderReturnTasks} from './ReturnWorkSummary';
 import { ReturnExecutionPanel,ReturnCustomerSummary } from './ReturnExecutionPanel';
 import { ReturnFactoryWorkspace } from './ReturnFactoryWorkspace';
 import {ReturnTransitionWorkspace,ReturnFactorySettings} from './ReturnTransitionWorkspace';
@@ -50,11 +50,42 @@ export function ReturnsPage() {
     </>:factoryView?<>{selectedId&&<button className="returns-back" onClick={()=>setParams({protocolo:selectedId})}><ArrowLeft size={16}/>Voltar ao atendimento</button>}<ReturnFactoryWorkspace token={token!} initialSearch={params.get('busca')??''} initialCreating={params.get('novo')==='1'} initialBatchId={params.get('envio')} onCase={id=>setParams({protocolo:id})}/></>:assetsView?<ReturnAssetsWorkspace token={token!} onCase={id=>setParams({protocolo:id})}/>:transitionView?<ReturnTransitionWorkspace token={token!} onCase={id=>setParams({protocolo:id})}/>:settingsView?<ReturnFactorySettings token={token!}/>:<>
       {queue.isLoading&&<p role="status">Carregando atendimentos...</p>}{queue.isError&&<p role="alert">{message(queue.error)} <button onClick={()=>void queue.refetch()}>Tentar novamente</button></p>}
       {queue.data&&!hasAny?<section className="panel returns-welcome"><div className="returns-welcome-icon"><PackageOpen size={30}/></div><p className="eyebrow">Comece por aqui</p><h2>Chegou uma troca?</h2><p>Registre o cliente e a quantidade recebida. O CRM cria o protocolo e mostra o próximo passo.</p>{canManage&&<button className="button primary" onClick={receive}>Receber a primeira troca<ArrowRight size={18}/></button>}<div className="returns-start-steps"><article><span>1</span><h3>Receba a caixa</h3><p>Identifique o cliente, conte as peças e informe onde ficaram.</p></article><article><span>2</span><h3>Encaminhe para teste</h3><p>O técnico registra os modelos e o resultado de cada grupo.</p></article><article><span>3</span><h3>Acompanhe até resolver</h3><p>Isis acompanha fábrica, crédito, reparo e entrega no mesmo atendimento.</p></article></div><div className="returns-history-shortcut"><span>Quer consultar registros antigos?</span><button onClick={()=>navigate('transicao')}>Abrir histórico importado<ArrowRight size={14}/></button></div></section>:<>
-       {summary&&<section className="returns-summary returns-summary-actions" aria-label="Situação dos atendimentos">{[['received','Aguardando teste',summary.received],['triage','Em teste',summary.triage],['triage_completed','Em resolução',summary.triageCompleted],['overdue','Com atraso',summary.overdue]].map(([key,label,count])=><button key={String(key)} data-overdue={key==='overdue'&&Number(count)>0} aria-pressed={stage===key} onClick={()=>{setStage(String(key));setPage(1);}}><span>{label}</span><strong>{count}</strong><small>Ver atendimentos<ArrowRight size={13}/></small></button>)}</section>}
-       <section className="panel returns-queue"><div className="returns-list-heading"><div><h2>{mine?'Protocolos que acompanho':'Atendimentos'}</h2><p>Abra uma troca para ver a próxima ação.</p></div><div className="returns-list-tools"><label className="returns-search"><Search size={17}/><input aria-label="Buscar protocolo ou cliente" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Cliente ou protocolo"/></label><button className="button" aria-expanded={filters} onClick={()=>setFilters(!filters)}>Filtros</button></div></div>
-       {filters&&<div className="returns-filter-bar"><label>Situação<select value={stage} onChange={e=>{setStage(e.target.value);setPage(1);}}><option value="active">Em aberto</option><option value="received">Aguardando teste</option><option value="triage">Em teste</option><option value="triage_completed">Em resolução</option><option value="closed">Concluídos</option><option value="overdue">Com atraso</option><option value="all">Todos</option></select></label><label>Fábrica<select value={factory} onChange={e=>{setFactory(e.target.value);setPage(1);}}><option value="">Todas</option>{lookups.data?.factories?.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></label><label className="returns-checkbox"><input type="checkbox" checked={mine} onChange={e=>{setMine(e.target.checked);setPage(1);}}/>Protocolos que acompanho</label><button onClick={reset}>Limpar filtros</button></div>}
-       <div className="returns-case-list">{queue.data?.items.map(row=><button key={row.id} className="returns-case-row" onClick={()=>setParams({protocolo:row.id})}><div className="returns-case-person"><strong>{row.customer.name}</strong><span>{row.customer.code} · {row.protocol} · {row.receivedQuantity} peças</span></div><span className={'returns-badge '+(row.overdue?'returns-overdue':'')}>{row.stage==='received'?'Aguardando teste':row.stage==='triage'?'Em teste':row.stage==='closed'?'Concluído':'Em resolução'}</span><div className="returns-case-owner"><span>{row.work?.coordinator?.name??'A definir'}</span><small>Coordenação</small></div><div className="returns-case-next"><ReturnWorkCompact work={row.work}/><ArrowRight size={17}/></div></button>)}</div>
-       {queue.data?.items.length===0&&<div className="returns-empty"><ClipboardCheck size={26}/><h3>{technicalOnly&&mine&&!search&&!factory&&stage==='active'?'Você está aguardando uma atribuição':'Nenhuma troca com esses filtros'}</h3><p>{technicalOnly&&mine&&!search&&!factory&&stage==='active'?'Seus testes, retestes e reparos aparecem aqui quando forem atribuídos. Consulte a fila inteira para ver com quem estão os demais atendimentos.':'Altere a busca ou veja todos os atendimentos.'}</p><button className="button" onClick={reset}>{technicalOnly&&mine?'Ver fila inteira':'Limpar filtros'}</button></div>}
+       <section className="panel returns-queue">
+        <div className="returns-list-heading">
+          <h2>Fila de trocas</h2>
+          <div className="returns-list-tools">
+            <label className="returns-search"><Search size={17}/><input aria-label="Buscar protocolo ou cliente" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Cliente ou protocolo"/></label>
+            <button className="button" aria-expanded={filters} onClick={()=>setFilters(!filters)}>Filtros</button>
+          </div>
+        </div>
+        <div className="returns-queue-views" role="group" aria-label="Acompanhar trocas">
+          {[
+            {label:'Em aberto',stage:'active',mine:false},
+            {label:'Meus protocolos',stage:'active',mine:true},
+            {label:'Com atraso',stage:'overdue',mine:false},
+            {label:'Concluídos',stage:'closed',mine:false},
+          ].map(filter=><button key={filter.label} className="button" aria-pressed={stage===filter.stage&&mine===filter.mine} onClick={()=>{setStage(filter.stage);setMine(filter.mine);setPage(1);}}>
+            {filter.label}
+          </button>)}
+        </div>
+        {filters&&<div className="returns-filter-bar">
+          <label>Situação<select value={stage} onChange={e=>{setStage(e.target.value);setPage(1);}}><option value="active">Em aberto</option><option value="received">Aguardando teste</option><option value="triage">Em teste</option><option value="triage_completed">Em resolução</option><option value="closed">Concluídos</option><option value="overdue">Com atraso</option><option value="all">Todos</option></select></label>
+          <label>Fábrica<select value={factory} onChange={e=>{setFactory(e.target.value);setPage(1);}}><option value="">Todas</option>{lookups.data?.factories?.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
+          <button onClick={reset}>Limpar filtros</button>
+        </div>}
+        {queue.data&&queue.data.items.length>0&&<div className="returns-case-list">
+          <div className="returns-case-row returns-case-columns" aria-hidden="true"><span>Cliente / protocolo</span><span>Fase</span><span>Próxima ação e responsável</span><span>Atualizado</span></div>
+          {queue.data.items.map(row=><button key={row.id} className="returns-case-row" onClick={()=>setParams({protocolo:row.id})}>
+            <span className="returns-case-person"><strong>{row.customer.name}</strong><small>{row.customer.code} · {row.protocol} · {row.receivedQuantity} peças</small></span>
+            <span className="returns-case-phase"><strong>{row.work?.phase??RETURN_STAGE_LABELS[row.stage]}</strong>{row.overdue&&<small className="returns-overdue">Com atraso</small>}</span>
+            <ReturnWorkCompact work={row.work}/>
+            <span className="returns-case-updated"><small>{dateLabel(row.updatedAt)}</small><ArrowRight size={16} aria-hidden="true"/></span>
+          </button>)}
+        </div>}
+        {queue.data?.items.length===0&&<div className="returns-empty">
+          <h3>{mine&&!search&&!factory&&stage==='active'?'Nenhum protocolo em aberto com você':'Nenhuma troca com esses filtros'}</h3>
+          <button className="button" onClick={reset}>{mine?'Ver fila inteira':'Limpar filtros'}</button>
+        </div>}
        {queue.data&&queue.data.total>50&&<div className="returns-pagination"><button disabled={page===1} onClick={()=>setPage(page-1)}>Anterior</button><span>Página {page} · {queue.data.total} atendimentos</span><button disabled={page*50>=queue.data.total} onClick={()=>setPage(page+1)}>Próxima</button></div>}
        </section></>}
     </>}
@@ -121,23 +152,33 @@ function ReturnDetailView({ detail:d,token,people,canManage,onSaved,onReload,onF
   const {canAccess}=usePermissions();
   const technicalOnly=canManage&&!canAccess('returns.logistics');
   const canWorkTriage=canManage&&(canAccess('returns.logistics')||d.assignee?.id===user?.id);
-  const defaultTask=d.work?.tasks.find(t=>taskRelation(t,user?.id??'',canAccess)==='mine')??d.work?.tasks.find(t=>taskRelation(t,user?.id??'',canAccess)==='team')??d.work?.tasks[0];
+  const tasks=orderReturnTasks(d.work?.tasks??[],user?.id??'',canAccess);
+  const defaultTask=tasks.find(t=>t.target.area!=='finance'||canAccess('returns.logistics')||canAccess('returns.finance'));
   const defaultStep=defaultTask?.target.section??(d.stage==='closed'?'concluir':d.stage==='triage'?'testar':d.stage==='received'?'receber':'resolver');
-  const [step,setStep]=useState<ReturnStep>(defaultStep),[area,setArea]=useState<ReturnWorkArea>(defaultTask?.target.area??(technicalOnly?'technical':'customer')),[showHistory,setShowHistory]=useState(false);
-  useEffect(()=>{setStep(defaultStep);setArea(defaultTask?.target.area??(technicalOnly?'technical':'customer'));setShowHistory(false);},[d.stage]);
+  const defaultArea=defaultTask?.target.area??(technicalOnly?'technical':'customer');
+  const [step,setStep]=useState<ReturnStep>(defaultStep),[area,setArea]=useState<ReturnWorkArea>(defaultArea),[showHistory,setShowHistory]=useState(false);
+  useEffect(()=>{setStep(defaultStep);setArea(defaultArea);setShowHistory(false);},[d.stage]);
   const go=(target:ReturnStep,workArea?:ReturnWorkArea)=>{setShowHistory(false);setStep(target);if(workArea)setArea(workArea);};
   const afterTests=['triage_completed','closed'].includes(d.stage);
+  const lastEvent=d.events[0];
   return <>
-    <header className="returns-detail-heading returns-case-heading"><div><p className="eyebrow">{d.customer.code} · {RETURN_STAGE_LABELS[d.stage]}</p><h2>{d.customer.name}</h2><p className="returns-case-id">Protocolo <strong>{d.protocol}</strong> · {d.receivedQuantity} peças · {d.location}</p></div><details className="returns-detail-options"><summary>Documentos e opções</summary><div className="returns-actions"><button onClick={()=>setShowHistory(!showHistory)}>{showHistory?'Voltar às etapas':'Fotos e histórico'}</button><button onClick={()=>print('label')}>Imprimir etiqueta</button><button onClick={()=>print('customer')}>Imprimir resumo do cliente</button><button onClick={onReload}>Atualizar atendimento</button></div></details></header>
-    <ReturnWorkSummary work={d.work} current={{section:step,area}} onOpen={target=>go(target.section,target.area)}/>
+    <header className="returns-detail-heading returns-case-heading">
+      <div><p className="eyebrow">{d.customer.code} · {d.work?.phase??RETURN_STAGE_LABELS[d.stage]}</p><h2>{d.customer.name}</h2><p className="returns-case-id">Protocolo <strong>{d.protocol}</strong> · {d.receivedQuantity} peças · {d.location}</p></div>
+      <div className="returns-case-tools">
+        <button className="button" aria-pressed={showHistory} onClick={()=>setShowHistory(!showHistory)}>{showHistory?'Voltar ao atendimento':'Histórico'}</button>
+        <details className="returns-detail-options"><summary>Opções</summary><div className="returns-actions"><button onClick={()=>print('label')}>Imprimir etiqueta</button><button onClick={()=>print('customer')}>Imprimir resumo do cliente</button><button onClick={onReload}>Atualizar atendimento</button></div></details>
+      </div>
+    </header>
+    {lastEvent&&<p className="returns-last-event"><strong>Último registro</strong> · {eventLabel(lastEvent.action)} · {lastEvent.authorName} · {dateLabel(lastEvent.createdAt)}</p>}
+    <ReturnWorkSummary work={d.work} current={showHistory?undefined:{section:step,area}} onOpen={target=>go(target.section,target.area)}/>
     <nav className="returns-sections" aria-label="Áreas do atendimento">{RETURN_SECTIONS.filter(s=>s.key===step||s.key===defaultStep).map(s=><button key={s.key} aria-label={'Abrir: '+s.label} aria-current={!showHistory&&step===s.key?'page':undefined} onClick={()=>go(s.key)}>{s.label}</button>)}<details className="returns-other-steps"><summary>Consultar outras etapas</summary><div>{RETURN_SECTIONS.filter(s=>s.key!==step&&s.key!==defaultStep&&(afterTests||['receber','testar'].includes(s.key))).map(s=><button key={s.key} aria-label={'Abrir: '+s.label} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');go(s.key);}}>{s.label}</button>)}</div></details></nav>
     <div hidden={showHistory||step!=='testar'} className="returns-sheet-area">
      <div className="returns-triage-actions">{canWorkTriage&&<>
-      {d.stage==='received'&&<button className="button primary" disabled={mutation.isPending} onClick={()=>action('start_triage')}>Começar testes</button>}
+      {d.stage==='received'&&tasks.some(task=>task.id==='triage')&&<button className="button primary" disabled={mutation.isPending} onClick={()=>action('start_triage')}>Começar testes</button>}
 
       {d.stage==='triage_completed'&&<button disabled={mutation.isPending||executionStarted} onClick={()=>action('reopen_triage')}>Reabrir triagem</button>}
-     </>}{d.stage==='received'&&<p>O técnico atribuído inicia os testes para liberar o lançamento.</p>}{afterTests&&<p>Testes concluídos. A tabela fica disponível para consulta.</p>}</div>
-     {!canWorkTriage&&['received','triage'].includes(d.stage)&&<p className="returns-info">Testes com <strong>{d.assignee?.name??'técnico a definir'}</strong>. Você está acompanhando as peças; a tarefa atribuída aparece no quadro de responsabilidades.</p>}
+     </>}{d.stage==='received'&&!tasks.some(task=>task.id==='triage')&&<button className="button" onClick={()=>go('receber')}>Ver atribuição e prazo</button>}{afterTests&&<p>Testes concluídos. A tabela fica disponível para consulta.</p>}</div>
+     {!canWorkTriage&&['received','triage'].includes(d.stage)&&<p className="returns-info">Consulta dos testes de <strong>{d.assignee?.name??'técnico a definir'}</strong>.</p>}
      <ReturnWorksheet detail={d} token={token} userId={user?.id??''} canManage={canWorkTriage} canLogistics={canAccess('returns.logistics')} onSaved={onSaved} onDirty={setSheetDirty}/>{d.stage==='triage'&&canWorkTriage&&<div className="returns-test-finish"><span>{sheetDirty?'Salve antes de finalizar.':`Ao finalizar, segue para ${d.work?.coordinator?.name??'a coordenação'}.`}</span><button className="button primary" disabled={mutation.isPending||sheetDirty||d.pendingQuantity!==0} onClick={()=>action('complete_triage')}>Finalizar testes</button></div>}
     </div>
     {!showHistory&&<div className="returns-step-content">
@@ -145,8 +186,8 @@ function ReturnDetailView({ detail:d,token,people,canManage,onSaved,onReload,onF
       <p><strong>{d.receivedQuantity} peças contadas</strong> · declaradas: {d.declaredQuantity ?? "não informadas"} · {d.volumes} {d.volumes === 1 ? "volume" : "volumes"}</p>
       {d.declaredQuantity !== null && d.declaredQuantity !== d.receivedQuantity && <p className="returns-overdue">Divergência de contagem: conferir com o cliente.</p>}
       {d.notes && <p className="returns-notes">{d.notes}</p>}</div>
-    <form key={d.version} className="returns-form" onSubmit={assignment}><h3>Quem vai cuidar desta troca?</h3><p>Escolha o técnico que fará os testes e combine o prazo.</p><fieldset disabled={!canManage || mutation.isPending || d.stage==='closed'}>
-      <div className="returns-form-grid"><label>Responsável pela próxima ação<select name="assigneeId" defaultValue={d.assignee?.id ?? ""}><option value="">Isis · atribuição pendente</option>{people.filter(p=>!['received','triage'].includes(d.stage)||p.canTriage!==false).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <form key={d.version} className="returns-form" onSubmit={assignment}><h3>{afterTests?'Dados do recebimento':'Atribuir os testes'}</h3><fieldset disabled={!canManage || mutation.isPending || d.stage==='closed'}>
+      <div className="returns-form-grid"><label>Responsável pela próxima ação<select name="assigneeId" defaultValue={d.assignee?.id ?? ""}><option value="">Selecione um responsável</option>{people.filter(p=>!['received','triage'].includes(d.stage)||p.canTriage!==false).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       <label>Prazo interno<input type="datetime-local" name="dueAt" defaultValue={d.dueAt ? localTime(d.dueAt) : ""} /></label></div>
       <details className="returns-advanced"><summary>Mais detalhes e correção da contagem</summary><label>Próxima ação<input name="nextAction" defaultValue={d.nextAction} maxLength={500} required /></label>
       <label>Localização atual<input name="location" defaultValue={d.location} maxLength={250} required /></label>
@@ -177,7 +218,7 @@ function ReturnDetailView({ detail:d,token,people,canManage,onSaved,onReload,onF
 }
 
 function eventLabel(action: string) {
-  return ({ factory_dispatched:'Envio de fábrica registrado',factory_cancelled:'Registro de envio corrigido',factory_result:'Parecer da fábrica conferido',physical_receipt:'Entrada física / custódia registrada',resolution:'Atendimento ao cliente definido',credit_authorize:'Crédito autorizado',credit_post:'Lançamento financeiro confirmado',credit_reverse:'Crédito estornado / cancelado',delivery:'Retirada / despacho registrado',delivery_confirm:'Recebimento do cliente confirmado',disposition:'Destino interno encaminhado',disposition_confirm:'Destino interno concluído',notice:'Contato com o cliente registrado',review:'Revisão aberta',review_resolve:'Revisão resolvida',close:'Protocolo encerrado',reopen:'Protocolo reaberto',void_record:'Registro corrigido com histórico',received:"Recebimento registrado",assignment_updated:"Responsável / ação atualizados",start_triage:"Triagem iniciada",complete_triage:"Triagem concluída",reopen_triage:"Triagem reaberta",item_added:"Item adicionado",item_updated:"Item alterado",item_removed:"Item removido",file_attached:"Evidência anexada" } as Record<string,string>)[action] ?? action;
+  return ({ native_inspection_assign:'Reteste atribuído',native_inspection_complete:'Reteste concluído',native_repair_assign:'Recondicionamento atribuído',native_repair_complete:'Recondicionamento concluído',repair_reassigned:'Recondicionamento reatribuído',native_stock_receive:'Peças recebidas no estoque',native_stock_issue:'Substituta separada no estoque',native_wallet_post:'Crédito lançado na carteira',native_cancellation:'Cancelamento de venda registrado',factory_dispatched:'Envio de fábrica registrado',factory_cancelled:'Registro de envio corrigido',factory_result:'Parecer da fábrica conferido',physical_receipt:'Entrada física / custódia registrada',resolution:'Atendimento ao cliente definido',credit_authorize:'Crédito autorizado',credit_post:'Lançamento financeiro confirmado',credit_reverse:'Crédito estornado / cancelado',delivery:'Retirada / despacho registrado',delivery_confirm:'Recebimento do cliente confirmado',disposition:'Destino interno encaminhado',disposition_confirm:'Destino interno concluído',notice:'Contato com o cliente registrado',review:'Revisão aberta',review_resolve:'Revisão resolvida',close:'Protocolo encerrado',reopen:'Protocolo reaberto',void_record:'Registro corrigido com histórico',received:"Recebimento registrado",assignment_updated:"Responsável / ação atualizados",start_triage:"Triagem iniciada",complete_triage:"Triagem concluída",reopen_triage:"Triagem reaberta",item_added:"Item adicionado",item_updated:"Item alterado",item_removed:"Item removido",file_attached:"Evidência anexada" } as Record<string,string>)[action] ?? 'Movimento registrado';
 }
 
 function eventDescription(event: ReturnEvent) {

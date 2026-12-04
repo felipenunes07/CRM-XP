@@ -68,7 +68,12 @@ export async function listReturnQueue(query: unknown, actor: JwtUser): Promise<R
   else if (input.stage !== "all") add("r.stage = ?", input.stage);
   if (input.mine === "true") {
     params.push(actor.id);const n=params.length;
-    where.push(`(r.assignee_id=$${n} OR r.coordinator_id=$${n} OR EXISTS(SELECT 1 FROM return_repair_jobs j JOIN return_dispositions d ON d.id=j.disposition_id WHERE j.case_id=r.id AND j.assignee_id=$${n} AND j.completed_at IS NULL AND d.voided_at IS NULL) OR EXISTS(SELECT 1 FROM return_inspection_jobs j JOIN return_dispositions d ON d.id=j.disposition_id WHERE j.case_id=r.id AND j.assignee_id=$${n} AND j.completed_at IS NULL AND d.voided_at IS NULL))`);
+    where.push(`(
+      r.assignee_id=$${n} OR r.coordinator_id=$${n}
+      OR EXISTS(SELECT 1 FROM return_repair_jobs j JOIN return_dispositions d ON d.id=j.disposition_id WHERE j.case_id=r.id AND j.assignee_id=$${n} AND j.completed_at IS NULL AND d.voided_at IS NULL)
+      OR EXISTS(SELECT 1 FROM return_inspection_jobs j JOIN return_dispositions d ON d.id=j.disposition_id WHERE j.case_id=r.id AND j.assignee_id=$${n} AND j.completed_at IS NULL AND d.voided_at IS NULL)
+      OR EXISTS(SELECT 1 FROM return_factory_lines l JOIN return_factory_batches b ON b.id=l.batch_id WHERE l.case_id=r.id AND b.responsible_id=$${n} AND b.voided_at IS NULL)
+    )`);
   }
   if(input.factory)add('EXISTS(SELECT 1 FROM return_items f WHERE f.case_id=r.id AND f.factory_code=?)',input.factory);
   if (input.search) {
