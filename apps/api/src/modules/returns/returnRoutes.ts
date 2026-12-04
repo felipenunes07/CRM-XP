@@ -43,7 +43,7 @@ returnRoutes.post('/transition/review',async(req,res)=>{await reviewReturnLegacy
 returnRoutes.post('/transition/resolve',requirePermission('returns.configure'),async(req,res)=>{await resolveReturnLegacyLink(req.body,req.user!);res.json({ok:true});});
 returnRoutes.get('/factory-profiles',async(_req,res)=>res.json(await factoryProfiles()));
 returnRoutes.get('/reason-rules',async(_req,res)=>res.json((await pool.query('SELECT r.code,r.label,r.outcome FROM return_reason_rules r JOIN return_legacy_revisions v ON v.id=r.revision_id AND v.active ORDER BY r.label,r.code')).rows));
-returnRoutes.get('/product-catalog',async(req,res)=>res.json(await returnProductCatalog(pool,z.string().trim().max(150).parse(req.query.search??''))));
+returnRoutes.get('/product-catalog',async(req,res)=>res.json(await returnProductCatalog(pool,z.string().trim().max(150).parse(req.query.search??''),z.string().uuid().optional().parse(req.query.caseId))));
 returnRoutes.get('/price-catalog',async(req,res)=>{if(!req.user!.permissions?.some(p=>['returns.logistics','returns.finance'].includes(p)))throw new (await import('../../lib/httpError.js')).HttpError(403,'Acesso negado');res.json(await listReturnNativePrices(z.string().trim().max(150).parse(req.query.search??'')));});
 returnRoutes.get('/:id/sale-sources/:itemId',requirePermission('returns.finance'),async(req,res)=>res.json(await cancellationSaleSources(pool,returnIdSchema.parse(req.params.id),returnIdSchema.parse(req.params.itemId),z.string().trim().max(150).parse(req.query.search??''))));
 returnRoutes.post('/price-catalog',async(req,res)=>res.json(await saveReturnNativePrice(req.body,req.user!)));

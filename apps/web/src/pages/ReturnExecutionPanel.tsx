@@ -1,8 +1,9 @@
 import {ReturnDataTable} from './ReturnDataTable';
-import { useState,type FormEvent,type ReactNode } from 'react';
+import { Children,isValidElement,useState,type FormEvent,type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { RETURN_REMEDY_LABELS,RETURN_RECEIPT_LABELS,RETURN_DESTINATION_LABELS,RETURN_OUTCOME_LABELS,type ReturnDetail,type ReturnExecutionInputMap,type ReturnCredit } from '@olist-crm/shared';
 import { api } from '../lib/api';
+import {returnFactoryView} from '../lib/returnFactoryView';
 import { usePermissions } from '../hooks/usePermissions';
 import {ReturnCommandRows,useReturnRowDraft} from './ReturnCommandRows';
 import { centsFromInput } from '../lib/returnMoney';
@@ -17,14 +18,15 @@ const qty=(form:FormData)=>Number(form.get('quantity'));
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Não foi possível registrar o movimento';
 function Field({label,name,type='text',required=true,children,...props}:{label:string;name:string;type?:string;required?:boolean;children?:ReactNode;defaultValue?:string|number;min?:number;max?:number;step?:string;placeholder?:string}){
  const draft=useReturnRowDraft();props.defaultValue=draft[name]??props.defaultValue;
- return <label><span>{label}</span>{children?<select aria-label={label} name={name} required={required} defaultValue={draft[name]??''}><option value="">Selecione</option>{children}</select>:type==='textarea'?<textarea aria-label={label} name={name} required={required} maxLength={4000} defaultValue={props.defaultValue} />:<input aria-label={label} name={name} type={type} required={required} maxLength={4000} {...props}/>}</label>;
+ const choices=Children.toArray(children).filter(isValidElement<{value?:string|number}>),choice=choices.length===1?String(choices[0]!.props.value??''):'';
+ return <label><span>{label}</span>{children?<select aria-label={label} name={name} required={required} defaultValue={draft[name]??choice}><option value="">Selecione</option>{children}</select>:type==='textarea'?<textarea aria-label={label} name={name} required={required} maxLength={4000} defaultValue={props.defaultValue} />:<input aria-label={label} name={name} type={type} required={required} maxLength={4000} {...props}/>}</label>;
 }
 const options=(entries:Record<string,string>)=>Object.entries(entries).map(([key,label])=><option key={key} value={key}>{label}</option>);
 
-export function ReturnExecutionPanel({detail:d,token,onSaved,view,mode='all',financeOnly=false}:{detail:ReturnDetail;token:string;onSaved:(d:ReturnDetail)=>void;view?:'factory'|'customer'|'delivery'|'destination';mode?:'all'|'movement'|'completion';financeOnly?:boolean}){
+export function ReturnExecutionPanel({detail:d,token,onSaved,view,mode='all',financeOnly=false,onFactory}:{detail:ReturnDetail;token:string;onSaved:(d:ReturnDetail)=>void;view?:'factory'|'customer'|'delivery'|'destination';mode?:'all'|'movement'|'completion';financeOnly?:boolean;onFactory?:(batchId?:string)=>void}){
  const {canAccess}=usePermissions();const logistics=canAccess('returns.logistics'),finance=canAccess('returns.finance');
  const [activeTab,setTab]=useState('factory');const tab=view??activeTab;const [form,setForm]=useState<Operation|null>(null);
- const f=d.execution,p=f.progress,open=d.stage==='triage_completed';
+ const f=d.execution,p=f.progress,open=d.stage==='triage_completed',factory=returnFactoryView(d);
  const mutation=useMutation({mutationFn:({operation,input}:{operation:Operation;input:ReturnExecutionInputMap[Operation]})=>api.executeReturn(token,d.id,operation,input),retry:false,onSuccess:result=>{setForm(null);onSaved(result);}});
  const start=(operation:Operation)=>{mutation.reset();setForm(operation);};
  const correction=(recordType:ReturnExecutionInputMap['void_record']['recordType'],recordId:string)=>{
@@ -33,14 +35,20 @@ export function ReturnExecutionPanel({detail:d,token,onSaved,view,mode='all',fin
  return <section className="returns-execution"><h3>{view?({factory:'Análise e retorno da fábrica',customer:'Solução para o cliente',delivery:'Contato e entrega',destination:mode==='completion'?'Conferência final':'Destino das peças'})[view]:'Fábrica, acerto e entrega'}</h3>
   {!view&&<div className="returns-completion"><span data-complete={p.customerComplete}>Cliente <strong>{p.customerComplete?'Atendido':`${p.customerPendingQuantity} peça(s) pendente(s)`}</strong></span><span data-complete={p.financePendingCount===0}>Créditos <strong>{p.financePendingCount?`${p.financePendingCount} confirmação(ões) pendente(s)`:'Sem crédito pendente'}</strong></span><span data-complete={p.internalComplete}>Peças <strong>{p.internalComplete?'Destinos concluídos':`${p.internalPendingQuantity} destino(s) pendente(s)`}</strong></span></div>}
   {!view&&<div role="tablist" aria-label="Etapas após a triagem" className="returns-tabs">{[['factory','Fábrica'],['customer','Acerto e créditos'],['delivery','Contato e entrega'],['destination','Destino e encerramento']].map(([key,label])=><button key={key} role="tab" aria-selected={tab===key} onClick={()=>{setTab(key!);setForm(null);}}>{label}</button>)}</div>}
-  <div role="tabpanel">
+  {form&&<ReturnCommandRows key={d.id+form} multiple={!['close','reopen'].includes(form)} detail={d} token={token} operation={form} title={titles[form]} execute={input=>api.executeReturn(token,d.id,form,input as unknown as ReturnExecutionInputMap[typeof form])} onSaved={onSaved} onClose={()=>setForm(null)}>{({busy,submit,cancel})=><OperationForm operation={form} detail={d} busy={busy} onCancel={cancel} onSubmit={(_operation,input)=>submit(input as unknown as Record<string,unknown>)}/>}</ReturnCommandRows>}
+  <div role="tabpanel" hidden={Boolean(form)}>
   {tab==='factory'&&<>
-   <p>Em <strong>Envios de fábrica</strong>, VV usa lote por fábrica e as demais seguem por protocolo. Parecer, compensação e retorno físico são conferidos separadamente.</p>
+   <div className="returns-factory-next"><strong>{factory.drafts.length?'Envio em preparação':!factory.sent.length?'Preparar envio':factory.awaitingResult?'Aguardando resposta da fábrica':factory.canReceive?'Conferir retorno das peças':'Registros da fábrica conferidos'}</strong>
+    {open&&logistics&&<div className="returns-actions">{onFactory&&factory.drafts.length>0&&<button className="button primary" onClick={()=>onFactory(factory.drafts[0]!.batchId)}>Confirmar envio</button>}{onFactory&&!factory.drafts.length&&!factory.sent.length&&d.items.some(i=>i.outcome==='external_analysis')&&<button className="button primary" onClick={()=>onFactory()}>Preparar envio</button>}{factory.awaitingResult&&<button className="button primary" onClick={()=>start('factory_result')}>Registrar parecer</button>}{factory.canReceive&&<button className={factory.awaitingResult?'button':'button primary'} onClick={()=>start('physical_receipt')}>Registrar retorno físico / estoque</button>}</div>}
+    {open&&logistics&&<details className="returns-factory-other"><summary>Outras ações e rascunhos</summary><div className="returns-actions">{!factory.awaitingResult&&<button onClick={()=>start('factory_result')}>Registrar parecer</button>}{!factory.canReceive&&<button onClick={()=>start('physical_receipt')}>Registrar retorno físico / estoque</button>}{onFactory&&(factory.drafts.length>0||factory.sent.length>0)&&<button onClick={()=>onFactory()}>Preparar outro envio</button>}</div></details>}
+   </div>
+   {(f.factoryLines.length+f.results.length+f.receipts.length)>0&&<details className="returns-factory-records"><summary>Ver envios e registros da fábrica</summary>
    <ReturnDataTable label="Peças enviadas por fábrica" columns={['Envio','Fábrica','Modelo','Quantidade','Saída','Prazo','Documento']} rows={f.factoryLines.filter(l=>!l.voidedAt).map(l=>({id:l.id,cells:[l.batchCode,l.manufacturer,d.items.find(i=>i.id===l.itemId)?.model,l.quantity,date(l.sentAt),date(l.dueAt),l.reference]}))}/>
-   <p>{p.factoryPendingQuantity} peça(s) aguardando envio/parecer · {p.supplierPendingQuantity} compensação(ões) pendente(s).</p>
-   {open&&logistics&&<div className="returns-actions"><button onClick={()=>start('factory_result')}>Registrar parecer</button><button onClick={()=>start('physical_receipt')}>Registrar retorno físico / estoque</button></div>}
+
+
    <ReturnDataTable label="Pareceres da fábrica" columns={['Modelo','Quantidade','Decisão','Compensação','Parecer conferido','Documento / data','Conferência','Ação']} rows={f.results.map(r=>({id:r.id,cells:[d.items.find(i=>i.id===r.itemId)?.model,r.quantity,r.voidedAt?'CORRIGIDO':r.decision==='approved'?'Aprovada':'Recusada',({replacement:'Substitutas',credit:'Crédito do fornecedor',none:'Sem compensação financeira'})[r.compensation],r.translation,<>{r.reference}<br/>{date(r.occurredAt)}</>,<details><summary>Parecer original e conferência</summary><p>{r.originalReport}</p><p>{r.reason} · {r.authorName}</p></details>,open&&logistics&&!r.voidedAt?<button onClick={()=>correction('result',r.id)}>Corrigir parecer</button>:null]}))}/>
    <ReturnDataTable label="Entradas e custódia das peças" columns={['Modelo','Tipo','Quantidade','Local','Conferido por','Documento','Data','Ação']} rows={f.receipts.map(r=>({id:r.id,cells:[d.items.find(i=>i.id===r.itemId)?.model,RETURN_RECEIPT_LABELS[r.kind]+(r.voidedAt?' · CORRIGIDO':''),r.quantity,r.location,r.receivedBy,r.reference,date(r.occurredAt),open&&logistics&&!r.voidedAt?<button onClick={()=>correction('receipt',r.id)}>Corrigir entrada</button>:null]}))}/>
+   </details>}
   </>}
   {tab==='customer'&&<>
    <p>Defina o que será resolvido para cada quantidade. O crédito ao cliente e o ressarcimento da fábrica têm confirmações independentes.</p>
@@ -67,7 +75,6 @@ export function ReturnExecutionPanel({detail:d,token,onSaved,view,mode='all',fin
    {d.stage==='closed'&&<div className="returns-info"><strong>Protocolo encerrado em {date(d.closedAt)}.</strong>{logistics&&<button onClick={()=>start('reopen')}>Reabrir com motivo</button>}</div>}
   </>}
   </div>
-  {form&&<ReturnCommandRows key={d.id+form} multiple={!['close','reopen'].includes(form)} detail={d} token={token} operation={form} title={titles[form]} execute={input=>api.executeReturn(token,d.id,form,input as unknown as ReturnExecutionInputMap[typeof form])} onSaved={onSaved} onClose={()=>setForm(null)}>{({busy,submit,cancel})=><OperationForm operation={form} detail={d} busy={busy} onCancel={cancel} onSubmit={(_operation,input)=>submit(input as unknown as Record<string,unknown>)}/>}</ReturnCommandRows>}
   {mutation.isPending&&<p role="status">Registrando movimento...</p>}{mutation.isError&&<p role="alert">{errorMessage(mutation.error)}</p>}
  </section>;
 }

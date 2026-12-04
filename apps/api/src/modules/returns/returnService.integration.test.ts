@@ -79,6 +79,37 @@ const resultInput=(d:any,quantity:number,decision='approved',compensation='repla
 const noticeInput={channel:'phone',recipient:'Cliente identificado',summary:'Resumo do resultado informado ao cliente',reference:'Atendimento confirmado',occurredAt};
 
 describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return workflow with real PostgreSQL",() => {
+  it('prioritizes this customer purchases without mixing customers, cancelled sales or duplicate sources',async()=>{
+   const d=(await post('',receipt())).body,otherCustomer=crypto.randomUUID();
+   await pool.query("INSERT INTO customers VALUES($1,'CL-OTHER','Outro cliente')",[otherCustomer]);
+   const other=(await post('',{...receipt(),customerId:otherCustomer})).body;
+   const revision=(await pool.query("INSERT INTO return_legacy_revisions(source_path,source_file_id,source_revision,source_hash,source_modified_at,row_count,active) VALUES('/local','catalog-test','catalog-test','hash',NOW(),1,true) RETURNING id")).rows[0].id;
+   await pool.query("INSERT INTO return_price_snapshots(revision_id,formula_version,source_formula,catalog_range) VALUES($1,'test','test','SISTEMA!B:G')",[revision]);
+   await pool.query(`INSERT INTO return_price_catalog(revision_id,sku,unit_cents,model,color,quality) SELECT $1,sku,5000,'SM-A20 '||sku,'Preto','ORI' FROM unnest(ARRAY['A-GENERAL','Z-BOUGHT','H-HISTORY','I-INVALID','C-CANCEL','Y-OTHER','NEW-ALIAS']) sku`,[revision]);
+   await pool.query("INSERT INTO return_price_history VALUES($1,'CL-TESTE','H-HISTORY',2,10000,false),($1,'CL-TESTE','I-INVALID',2,10000,true),($1,'CL-TESTE','OLD-ALIAS',1,5000,false)",[revision]);
+   await pool.query("INSERT INTO return_sku_aliases VALUES($1,'OLD-ALIAS','NEW-ALIAS',false)",[revision]);
+   await pool.query(`INSERT INTO resolved_sales_raw(customer_code,sku,quantity,unit_price,source_system,sale_date,order_number,order_status,item_description) VALUES
+    ('CL-TESTE','Z-BOUGHT',2,50,'supabase_2026','2026-12-01','ORDER-1','VALID','SM-A20 VV'),
+    ('CL-TESTE','Z-BOUGHT',2,50,'olist_v2','2026-12-01','ORDER-1','Enviado','SM-A20 VV'),
+    ('CL-TESTE','C-CANCEL',3,50,'supabase_2026','2026-12-01','ORDER-C','Cancelado','SM-A20'),
+    ('CL-OTHER','Y-OTHER',4,50,'supabase_2026','2026-12-01','ORDER-O','VALID','SM-A20'),
+    ('CL-TESTE','ONLY-SALE',1,60,'supabase_2026','2026-12-02','ORDER-S','VALID','SM-A20 fora do catálogo')`);
+   await pool.query("UPDATE resolved_sales_raw SET source_customer_code=customer_code");
+   await pool.query("INSERT INTO customer_identity_corrections VALUES('CL-OLD','CL-TESTE')");
+   await pool.query("INSERT INTO resolved_sales_raw(customer_code,sku,quantity,unit_price,source_system,sale_date,order_number,order_status,item_description,source_customer_code) VALUES('CL-TESTE','CORRECTED',1,10,'supabase_2026','2026-11-19','CORRECTION-1','VALID','A20 corrected customer','CL-OLD'),('CL-OTHER','ONLY-OTHER',1,10,'supabase_2026','2026-11-19','CORRECTION-2','VALID','A20 belongs to another customer','CL-OLD')");
+   const response=await get('/product-catalog?search=a20&caseId='+d.id);expect(response.status,response.body.message).toBe(200);expect(response.body.find((r:any)=>r.sku==='CORRECTED').purchasedByCustomer).toBe(true);expect(response.body.some((r:any)=>r.sku==='ONLY-OTHER')).toBe(false);
+   const rows=response.body,bySku=new Map(rows.map((r:any)=>[r.sku,r]));
+   for(const sku of ['Z-BOUGHT','H-HISTORY','NEW-ALIAS','ONLY-SALE'])expect(bySku.get(sku)).toMatchObject({purchasedByCustomer:true});
+   for(const sku of ['A-GENERAL','C-CANCEL','I-INVALID','Y-OTHER'])expect(bySku.get(sku)).toMatchObject({purchasedByCustomer:false});
+   expect(rows.filter((r:any)=>r.sku==='Z-BOUGHT')).toHaveLength(1);expect(rows.slice(0,rows.filter((r:any)=>r.purchasedByCustomer).length).every((r:any)=>r.purchasedByCustomer)).toBe(true);
+   expect(rows.every((r:any)=>!('unitCents' in r)&&!('unit_price' in r))).toBe(true);
+   const theirs=(await get('/product-catalog?search=a20&caseId='+other.id)).body;expect(theirs.find((r:any)=>r.sku==='Y-OTHER').purchasedByCustomer).toBe(true);expect(theirs.find((r:any)=>r.sku==='Z-BOUGHT').purchasedByCustomer).toBe(false);
+   const general=(await get('/product-catalog?search=a20')).body;expect(general.every((r:any)=>!r.purchasedByCustomer)).toBe(true);expect(general.some((r:any)=>r.sku==='ONLY-SALE')).toBe(false);
+   expect((await get('/product-catalog?search=a20&caseId='+crypto.randomUUID())).status).toBe(404);expect((await get('/product-catalog?search=a20&caseId=invalid')).status).toBe(400);
+   expect((await get('/product-catalog?search=a&caseId='+d.id)).body).toEqual([]);
+   expect((await request(app).get('/api/returns/product-catalog?search=a20&caseId='+d.id).set('Authorization','Bearer technician')).status).toBe(200);
+   expect((await pool.query('SELECT count(*)::int AS n FROM return_items')).rows[0].n).toBe(0);expect((await pool.query('SELECT count(*)::int AS n FROM return_credits')).rows[0].n).toBe(0);
+  });
   it('saves a worksheet atomically and replays a lost response without duplicate rows',async()=>{
     const d=await start(5),fields=({...item(d.version,2)});delete (fields as Partial<typeof fields>).version;
     const changes=[{kind:'add',id:crypto.randomUUID(),fields},{kind:'add',id:crypto.randomUUID(),fields:{...fields,quantity:3,model:'Outro modelo'}}];
@@ -124,7 +155,8 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
       CREATE TABLE whatsapp_instances(id uuid PRIMARY KEY,display_label text,phone_number text,status text,is_default boolean,assigned_user_id uuid,assigned_user_name text,last_health_status text,provider text,instance_name text,evolution_base_url text,evolution_api_key text,uazapi_base_url text,uazapi_token text);
       CREATE TABLE customer_credit_snapshots(id uuid PRIMARY KEY,is_active boolean);
       CREATE TABLE customer_credit_payment_entries(snapshot_id uuid,customer_id uuid,payment_key text,amount numeric,payment_number text,payment_type text);
-      CREATE TABLE resolved_sales_raw(customer_code text,sku text,quantity numeric,unit_price numeric,source_system text,sale_date date,order_number text,order_status text);
+      CREATE TABLE resolved_sales_raw(customer_code text,sku text,quantity numeric,unit_price numeric,source_system text,sale_date date,order_number text,order_status text,item_description text,source_customer_code text);
+      CREATE TABLE customer_identity_corrections(source_customer_code text,canonical_customer_code text);
       INSERT INTO profiles VALUES('${operatorId}','isis@test.invalid','Isis','operacional',true);
       INSERT INTO profiles VALUES('10000000-0000-4000-8000-000000000002','tech@test.invalid','Técnico de teste','viewer',true);
       INSERT INTO customers VALUES('${customerId}','CL-TESTE','Cliente de teste');`);
@@ -145,7 +177,7 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
     await pool.query("TRUNCATE return_attachments,return_events,return_items,return_cases,return_commands RESTART IDENTITY CASCADE");
     await pool.query("DELETE FROM user_permissions");
     await pool.query("INSERT INTO user_permissions VALUES('10000000-0000-4000-8000-000000000002','returns.view',true),('10000000-0000-4000-8000-000000000002','returns.manage',true)");
-    await pool.query('TRUNCATE return_legacy_revisions,return_legacy_exclusions,return_legacy_links,return_price_overrides,return_legacy_archives,resolved_sales_raw,customer_credit_payment_entries,customer_credit_snapshots,whatsapp_instances CASCADE');
+    await pool.query('TRUNCATE return_legacy_revisions,return_legacy_exclusions,return_legacy_links,return_price_overrides,return_legacy_archives,resolved_sales_raw,customer_identity_corrections,customer_credit_payment_entries,customer_credit_snapshots,whatsapp_instances CASCADE');
     await pool.query("UPDATE return_transition_settings SET authority='parallel',last_error='',last_success_at=NULL,coordinator_id=NULL,version=1");
     vi.mocked(sendWhatsappInstanceTextMessage).mockReset().mockResolvedValue({key:{id:'provider-test-message'}});
   });
@@ -465,7 +497,7 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
    expect((await native(source,'stock_receive',{dispositionId:source.execution.dispositions[0].id,sku:'WRONG-SKU',grade:'new',seal:'Sem selo de análise',inspection:'Inspeção sem identificação correta',location:'Estoque recuperado A1',reference:'ENT-WRONG'})).status).toBe(409);
    source=await nativeOk(source,'stock_receive',{dispositionId:source.execution.dispositions[0].id,sku:'CX156-1',grade:'new',seal:'Sem selo de análise',inspection:'Peças recuperadas e conferidas como novas',location:'Estoque recuperado A1',reference:'ENT-REC-1'});
    const lot=(await nativeDetail(source)).stock[0];expect(lot.availableQuantity).toBe(2);expect(lot.sku).toBe('CURRENT-1');
-   await pool.query("INSERT INTO resolved_sales_raw VALUES('CL-TESTE','CX156-1',2,75,'supabase_2026','2026-10-15','VENDA-10','VALID'),('CL-TESTE','CX156-1',2,90,'olist_v2','2026-10-15','VENDA-10','Enviado')");
+   await pool.query("INSERT INTO resolved_sales_raw(customer_code,sku,quantity,unit_price,source_system,sale_date,order_number,order_status) VALUES('CL-TESTE','CX156-1',2,75,'supabase_2026','2026-10-15','VENDA-10','VALID'),('CL-TESTE','CX156-1',2,90,'olist_v2','2026-10-15','VENDA-10','Enviado')");
    const sales=await get(`/${source.id}/sale-sources/${source.items[0].id}`);expect(sales.status,sales.body.message).toBe(200);expect(sales.body).toHaveLength(1);expect(sales.body[0].unitCents).toBe(7500);
    expect((await request(app).get(`/api/returns/${source.id}/sale-sources/${source.items[0].id}`).set('Authorization','Bearer technician')).status).toBe(403);
    const original={itemId:source.items[0].id,resultId:null,quantity:2,saleReference:sales.body[0].saleReference,saleLine:sales.body[0].saleLine,originalQuantity:2,unitCents:7500,saleSourceKey:sales.body[0].sourceKey,inspection:'Venda original e condição nova conferidas',approvalReference:'GESTAO-1'};
@@ -560,7 +592,7 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
    await pool.query("UPDATE return_transition_settings SET last_error='Origem mudou'");expect((await get(`/${d.id}/credit-quote/${source}`)).body.issue).toContain('Atualização');
    await pool.query("UPDATE return_transition_settings SET authority='crm',source_enabled=false,last_success_at=NULL,last_error=''");
    await pool.query("UPDATE return_price_history SET quantity=2,weighted_cents=10000 WHERE revision_id=$1",[revision]);
-   await pool.query("INSERT INTO resolved_sales_raw VALUES('CL-TESTE','CX156-1',1,100,'supabase_2026','2026-11-20','NOVA-1','VALID'),('CL-TESTE','CX156-1',1,200,'olist_v2','2026-11-20','NOVA-1','Enviado'),('CL-TESTE','CX156-1',99,1,'supabase_2026','2026-11-18','ANTIGA-1','VALID'),('CL-TESTE','CX156-1',10,1000,'supabase_2026','2026-11-20','CANCELADA','Cancelado')");
+   await pool.query("INSERT INTO resolved_sales_raw(customer_code,sku,quantity,unit_price,source_system,sale_date,order_number,order_status) VALUES('CL-TESTE','CX156-1',1,100,'supabase_2026','2026-11-20','NOVA-1','VALID'),('CL-TESTE','CX156-1',1,200,'olist_v2','2026-11-20','NOVA-1','Enviado'),('CL-TESTE','CX156-1',99,1,'supabase_2026','2026-11-18','ANTIGA-1','VALID'),('CL-TESTE','CX156-1',10,1000,'supabase_2026','2026-11-20','CANCELADA','Cancelado')");
    const nativeQuote=(await get(`/${d.id}/credit-quote/${source}`)).body;expect(nativeQuote.unitCents).toBe(6700);expect(nativeQuote.amountCents).toBe(13400);expect(nativeQuote.basis).toContain('vendas novas do CRM');expect(nativeQuote.evidence.extension).toEqual({quantity:'1',weightedCents:'10000'});
   });
   it('uses native catalogue maintenance for missing averages and applies structured reasons without treating resale as a return to the customer',async()=>{

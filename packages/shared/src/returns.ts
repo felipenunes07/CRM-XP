@@ -19,6 +19,7 @@ export type ReturnStage = keyof typeof RETURN_STAGE_LABELS;
 export type ReturnOutcome = keyof typeof RETURN_OUTCOME_LABELS;
 export interface ReturnPerson { id: string; name: string; canTriage?:boolean;canLogistics?:boolean }
 export interface ReturnCustomer { id: string; code: string | null; name: string }
+export interface ReturnCatalogProduct {sku:string;model:string;color:string;quality:string;frame:string;manufacturer:string;purchasedByCustomer:boolean}
 export interface ReturnReceiptInput {
   requestId: string;
   customerId: string;

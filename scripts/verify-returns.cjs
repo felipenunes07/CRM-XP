@@ -29,7 +29,7 @@ const path=require('node:path');
   await page.getByLabel('Próxima ação',{exact:true}).fill('Identificar e testar as cinco peças');
   await page.getByRole('button',{name:'Salvar responsável e ação',exact:true}).click();
   await page.getByText('Responsável: Isis',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'Iniciar triagem',exact:true}).click();
+  await page.getByRole('button',{name:'Começar testes',exact:true}).click();
   await page.getByRole('button',{name:'Adicionar item',exact:true}).waitFor();
   assert(await page.getByRole('button',{name:'Concluir triagem',exact:true}).isDisabled());
 
