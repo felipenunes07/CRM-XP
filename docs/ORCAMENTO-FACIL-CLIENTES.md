@@ -1,0 +1,37 @@
+# Orçamento Fácil: clientes e tabelas
+
+A área **Clientes → Orçamento Fácil** (`/clientes/orcamento-facil`) lista os cadastros do catálogo, com nome, loja, contatos, confirmação, endereço, CL e tabela. Há busca, filtro de cadastros sem CL e paginação.
+
+Quem tem `commercial.customers.view` pode consultar. Para alterar tabela/CL, o backend exige também `commercial.manage` e papel ADMIN ou MANAGER. A lista de clientes existentes do CRM não recebe cadastros fictícios: as contas do catálogo aparecem na nova área e são vinculadas manualmente a um CL real.
+
+## Configuração
+
+O catálogo usa outro projeto Supabase. No servidor da API, configurar:
+
+```dotenv
+CATALOG_SUPABASE_URL=https://gxvxgpwdgkeskttasrfz.supabase.co
+CATALOG_SUPABASE_SERVICE_ROLE_KEY=
+```
+
+A chave deve pertencer ao projeto do catálogo e permanecer somente no servidor. A autenticação da equipe CRM continua usando as variáveis Supabase existentes. Sem integração configurada, a tela apresenta uma mensagem de indisponibilidade, sem simular uma lista vazia.
+
+Aplicar primeiro a migração e configurar Auth no repositório `felipenunes07/orcamento-rapido-catalogo-xp`, branch `codex/login-tabela-cliente`; seguir `docs/LOGIN-E-TABELAS-CRM.md` desse repositório. Não aplicar a migração do catálogo no banco do CRM.
+
+## Operação
+
+1. O cliente se cadastra por e-mail ou telefone e avisa a equipe.
+2. Localizar por nome, loja, e-mail ou telefone. A tela identifica contatos confirmados e apenas informados.
+3. Clicar **Configurar**, informar um CL existente e escolher Mais 1..5. É possível configurar tabela antes de vincular o CL ou remover o vínculo depois.
+4. Salvar. O servidor valida o CL, registra o operador e exige a versão que a tela leu. Se outro operador alterar a conta, atualizar a lista antes de tentar novamente.
+5. A tabela chega ao cliente logado em até 30 segundos ou ao voltar à janela do catálogo. É possível retornar ao Mais 5 a qualquer momento. Itens sem valor na coluna escolhida conservam o preço normal; promoções continuam válidas.
+
+`GET /api/catalog-customers?search=&unlinked=false&page=1` retorna páginas de 50. `PATCH /api/catalog-customers/:id` recebe `priceTier` (inteiro 1..5), `customerCode` (código existente ou null) e `updatedAt` (versão retornada na consulta). O operador é obtido da autenticação do CRM, nunca do corpo enviado.
+
+## Validação
+
+- `npm run build -w @olist-crm/web`
+- `npm run build -w @olist-crm/api`
+- `npm run test -w @olist-crm/api -- src/modules/crm/catalogCustomerRoutes.test.ts src/modules/crm/catalogCustomerService.test.ts`
+- `npm run test -w @olist-crm/web -- src/lib/navigationPermissions.test.ts`
+
+Os testes verificam acesso negado a visitantes, leitura separada da escrita, restrição de papel, payloads inválidos, operador autenticado, validação de CL e conflito de versão. O painel também foi exercitado em navegador com API simulada. A integração real depende da migração e das variáveis do projeto do catálogo; ela não foi publicada nem testada em produção nesta entrega.

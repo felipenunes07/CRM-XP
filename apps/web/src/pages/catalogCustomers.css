@@ -1,0 +1,12 @@
+.catalog-customers-page label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.catalog-customer-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 18px; margin: 20px 0; }
+.catalog-customer-filters > label:first-child { flex: 1; min-width: 220px; }
+.catalog-customer-filters .catalog-customer-checkbox { flex-direction: row; align-items: center; padding: 10px 0; }
+.catalog-customer-table-wrap { overflow-x: auto; }
+.catalog-customer-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.catalog-customer-table th, .catalog-customer-table td { text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--border-color, #e2e8f0); vertical-align: top; }
+.catalog-customer-table small { display: block; opacity: .7; max-width: 240px; overflow-wrap: anywhere; }
+.catalog-customer-editor { display: grid; gap: 14px; padding: 20px; margin: 20px 0; border: 1px solid var(--border-color, #cbd5e1); border-radius: 12px; }
+.catalog-customer-editor label { max-width: 440px; }
+.catalog-customer-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
+.catalog-customers-page .success-text { color: #15803d; }

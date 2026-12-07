@@ -31,6 +31,7 @@ export const navigationAccessFolders: NavigationAccessFolder[] = [
     label: "Clientes",
     description: "Cadastros, acompanhamento e financeiro dos clientes.",
     items: [
+      { label: "Orçamento Fácil", path: "/clientes/orcamento-facil", permissionKey: "commercial.customers.view" },
       { label: "Todos os Clientes", path: "/clientes", permissionKey: "commercial.customers.view" },
       { label: "Financeiro", path: "/clientes/financeiro", permissionKey: "finance.customers.view" },
       { label: "Clientes Novos", path: "/clientes-novos", permissionKey: "commercial.new_customers.view" },

@@ -1,0 +1,59 @@
+import express from 'express';
+import request from 'supertest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { z } from 'zod';
+import { HttpError } from '../../lib/httpError.js';
+const mocks = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), verify: vi.fn() }));
+vi.mock('./catalogCustomerService.js', () => ({ listCatalogCustomers: mocks.list, updateCatalogCustomer: mocks.update }));
+vi.mock('../platform/authService.js', () => ({ verifyToken: mocks.verify }));
+import { requireAuth } from '../platform/authMiddleware.js';
+import { catalogCustomerRoutes } from './catalogCustomerRoutes.js';
+
+const id = 'da940d63-29ca-4710-9a2e-7eb409944b27';
+const input = { priceTier: 3, customerCode: 'CL123', updatedAt: '2026-12-07T20:00:00.000Z' };
+function app() {
+  const server = express(); server.use(express.json());
+  server.use('/api/catalog-customers', requireAuth, catalogCustomerRoutes);
+  server.use((error: unknown, _req: unknown, res: express.Response, _next: unknown) => {
+    res.status(error instanceof z.ZodError ? 400 : error instanceof HttpError ? error.statusCode : 500).json({ message: String(error) });
+  });
+  return server;
+}
+describe('cadastros do catálogo: autenticação, autorização e validação', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.verify.mockResolvedValue({ id: 'staff-1', role: 'ADMIN', permissions: ['commercial.customers.view', 'commercial.manage'] });
+    mocks.list.mockResolvedValue({ items: [], total: 0 }); mocks.update.mockResolvedValue({ id, price_tier: 3 });
+  });
+  it('bloqueia visitantes e não consulta cadastros', async () => {
+    expect((await request(app()).get('/api/catalog-customers')).status).toBe(401);
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
+  it('bloqueia conta sem permissão de leitura', async () => {
+    mocks.verify.mockResolvedValue({ id: 'customer', role: 'SELLER', permissions: [] });
+    expect((await request(app()).get('/api/catalog-customers').auth('token', { type: 'bearer' })).status).toBe(403);
+  });
+  it('lista cadastros com paginação e filtro de vínculo', async () => {
+    expect((await request(app()).get('/api/catalog-customers?unlinked=true&page=2&search=Maria').auth('token', { type: 'bearer' })).status).toBe(200);
+    expect(mocks.list).toHaveBeenCalledWith({ page: 2, search: 'Maria', unlinked: true });
+  });
+  it('leitura não concede alteração de tabela', async () => {
+    mocks.verify.mockResolvedValue({ id: 'staff', role: 'ADMIN', permissions: ['commercial.customers.view'] });
+    expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send(input)).status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it('vendedor não altera preços mesmo com permissão comercial', async () => {
+    mocks.verify.mockResolvedValue({ id: 'staff', role: 'SELLER', permissions: ['commercial.customers.view', 'commercial.manage'] });
+    expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send(input)).status).toBe(403);
+  });
+  it('rejeita tabela fora de 1..5 e campos de auditoria forjados', async () => {
+    for (const body of [{ ...input, priceTier: 0 }, { ...input, priceTier: 6 }, { ...input, updatedBy: 'other' }]) {
+      expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send(body)).status).toBe(400);
+    }
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it('envia a identidade autenticada do operador ao salvar', async () => {
+    expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send(input)).status).toBe(200);
+    expect(mocks.update).toHaveBeenCalledWith(id, input, 'staff-1');
+  });
+});

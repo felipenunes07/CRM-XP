@@ -106,6 +106,7 @@ const sidebarMenu: SidebarEntry[] = [
     icon: Users,
     children: [
       { to: "/clientes", labelPt: "Todos os Clientes" },
+      { to: "/clientes/orcamento-facil", labelPt: "Orçamento Fácil" },
       { to: "/clientes/crescimento", labelPt: "Crescimento" },
       { to: "/clientes/financeiro", labelPt: "Financeiro" },
       { to: "/clientes-novos", labelPt: "Clientes Novos" },
