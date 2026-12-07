@@ -3383,3 +3383,9 @@ export interface CatalogCustomer {
 }
 export interface CatalogCustomerPage { items: CatalogCustomer[]; total: number; page: number; pageSize: number; }
 export interface CatalogCustomerUpdate { priceTier: CatalogCustomer['price_tier']; customerCode: string | null; updatedAt: string; }
+
+export interface CatalogCustomerMatch {
+  id: string;
+  code: string;
+  name: string;
+}

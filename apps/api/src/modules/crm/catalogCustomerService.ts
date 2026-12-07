@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { CatalogCustomer, CatalogCustomerPage, CatalogCustomerUpdate } from '@olist-crm/shared';
+import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerPage, CatalogCustomerUpdate } from '@olist-crm/shared';
 import { env } from '../../lib/env.js';
 import { HttpError } from '../../lib/httpError.js';
 import { pool } from '../../db/client.js';
@@ -48,4 +48,25 @@ export async function updateCatalogCustomer(id: string, input: CatalogCustomerUp
   if (error) throw new HttpError(502, 'Não foi possível salvar a tabela do cliente.');
   if (!data) throw new HttpError(409, 'Este cadastro foi alterado por outra pessoa. Atualize a lista antes de salvar.');
   return (await withCustomerNames([data as CatalogCustomer]))[0]!;
+}
+
+export async function findCatalogCustomerMatches(search: string): Promise<CatalogCustomerMatch[]> {
+  const term = search.trim();
+  const digits = /^[-+().\s\d]+$/.test(term) ? term.replace(/\D/g, '') : '';
+  const phone = digits.length > 11 && digits.startsWith('55') ? digits.slice(2) : digits;
+  const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+  const { rows } = await pool.query<CatalogCustomerMatch>(
+    `SELECT id, customer_code AS code, display_name AS name
+     FROM customers
+     WHERE customer_code IS NOT NULL AND customer_code <> '' AND (
+       customer_code ILIKE $2 OR display_name ILIKE $2 OR email ILIKE $2
+       OR (length($3) BETWEEN 10 AND 11 AND right(regexp_replace(phone, '[^0-9]', '', 'g'), length($3)) = $3)
+     )
+     ORDER BY CASE WHEN upper(customer_code) = upper($1) THEN 0
+                   WHEN lower(email) = lower($1) OR lower(display_name) = lower($1) THEN 1 ELSE 2 END,
+              display_name, customer_code
+     LIMIT 10`,
+    [term, pattern, phone],
+  );
+  return rows;
 }

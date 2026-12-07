@@ -21,11 +21,13 @@ Aplicar primeiro a migração e configurar Auth no repositório `felipenunes07/o
 
 1. O cliente se cadastra por e-mail ou telefone e avisa a equipe.
 2. Localizar por nome, loja, e-mail ou telefone. A tela identifica contatos confirmados e apenas informados.
-3. Clicar **Configurar**, informar um CL existente e escolher Mais 1..5. É possível configurar tabela antes de vincular o CL ou remover o vínculo depois.
+3. Clicar **Vincular** ou **Editar**, buscar por nome, CL, telefone ou e-mail, selecionar o cadastro correto e escolher +1 a +5. É possível configurar tabela antes de vincular o CL ou remover o vínculo depois.
 4. Salvar. O servidor valida o CL, registra o operador e exige a versão que a tela leu. Se outro operador alterar a conta, atualizar a lista antes de tentar novamente.
-5. A tabela chega ao cliente logado em até 30 segundos ou ao voltar à janela do catálogo. É possível retornar ao Mais 5 a qualquer momento. Itens sem valor na coluna escolhida conservam o preço normal; promoções continuam válidas.
+5. A tabela chega ao cliente logado em até 30 segundos ou ao voltar à janela do catálogo. É possível retornar ao Mais 5 a qualquer momento. Itens sem valor na coluna escolhida conservam o preço normal; peças com promoção conservam o preço promocional.
 
 `GET /api/catalog-customers?search=&unlinked=false&page=1` retorna páginas de 50. `PATCH /api/catalog-customers/:id` recebe `priceTier` (inteiro 1..5), `customerCode` (código existente ou null) e `updatedAt` (versão retornada na consulta). O operador é obtido da autenticação do CRM, nunca do corpo enviado.
+
+A aba **Regras comerciais** mostra as regras em uso e a futura fidelidade por volume de compras. Ainda não existe concessão automática de tabela.
 
 ## Validação
 

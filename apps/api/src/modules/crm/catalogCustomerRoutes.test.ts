@@ -3,8 +3,8 @@ import request from 'supertest';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { z } from 'zod';
 import { HttpError } from '../../lib/httpError.js';
-const mocks = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), verify: vi.fn() }));
-vi.mock('./catalogCustomerService.js', () => ({ listCatalogCustomers: mocks.list, updateCatalogCustomer: mocks.update }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), matches: vi.fn(), update: vi.fn(), verify: vi.fn() }));
+vi.mock('./catalogCustomerService.js', () => ({ listCatalogCustomers: mocks.list, findCatalogCustomerMatches: mocks.matches, updateCatalogCustomer: mocks.update }));
 vi.mock('../platform/authService.js', () => ({ verifyToken: mocks.verify }));
 import { requireAuth } from '../platform/authMiddleware.js';
 import { catalogCustomerRoutes } from './catalogCustomerRoutes.js';
@@ -51,6 +51,17 @@ describe('cadastros do catálogo: autenticação, autorização e validação', 
       expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send(body)).status).toBe(400);
     }
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it('retorna os cadastros vinculáveis de uma busca da equipe', async () => {
+    mocks.matches.mockResolvedValue([{ id, code: 'CL123', name: 'Loja Maria' }]);
+    const result = await request(app()).get('/api/catalog-customers/matches?search=CL123').auth('token', { type: 'bearer' });
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual([{ id, code: 'CL123', name: 'Loja Maria' }]);
+  });
+  it('restringe a busca de vínculos a quem pode configurar e rejeita termos muito curtos', async () => {
+    expect((await request(app()).get('/api/catalog-customers/matches?search=C').auth('token', { type: 'bearer' })).status).toBe(400);
+    mocks.verify.mockResolvedValue({ id: 'readonly', role: 'ADMIN', permissions: ['commercial.customers.view'] });
+    expect((await request(app()).get('/api/catalog-customers/matches?search=CL123').auth('token', { type: 'bearer' })).status).toBe(403);
   });
   it('envia a identidade autenticada do operador ao salvar', async () => {
     expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send(input)).status).toBe(200);

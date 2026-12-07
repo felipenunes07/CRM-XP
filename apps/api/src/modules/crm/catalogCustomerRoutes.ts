@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requirePermission, requireRole } from '../platform/authMiddleware.js';
-import { listCatalogCustomers, updateCatalogCustomer } from './catalogCustomerService.js';
+import { findCatalogCustomerMatches, listCatalogCustomers, updateCatalogCustomer } from './catalogCustomerService.js';
 
 export const catalogCustomerRoutes = Router();
 catalogCustomerRoutes.use(requirePermission('commercial.customers.view'));
@@ -10,6 +10,12 @@ catalogCustomerRoutes.get('/', async (request, response, next) => {
     const input = z.object({ search: z.string().max(120).default(''), unlinked: z.enum(['true', 'false']).default('false'),
       page: z.coerce.number().int().min(1).max(100000).default(1) }).parse(request.query);
     response.json(await listCatalogCustomers({ ...input, unlinked: input.unlinked === 'true' }));
+  } catch (error) { next(error); }
+});
+catalogCustomerRoutes.get('/matches', requirePermission('commercial.manage'), requireRole(['ADMIN', 'MANAGER']), async (request, response, next) => {
+  try {
+    const search = z.string().trim().min(2).max(120).parse(request.query.search);
+    response.json(await findCatalogCustomerMatches(search));
   } catch (error) { next(error); }
 });
 catalogCustomerRoutes.patch('/:id', requirePermission('commercial.manage'), requireRole(['ADMIN', 'MANAGER']), async (request, response, next) => {
