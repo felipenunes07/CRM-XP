@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Check, Link2, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Link2, Pencil, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
 import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerUpdate, CatalogSpecialPriceColumn } from '@olist-crm/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
@@ -140,13 +140,14 @@ export function CatalogCustomersPage() {
   const [search, setSearch] = useState('');
   const term = useSearchTerm(search);
   const [unlinked, setUnlinked] = useState(false);
+  const [table, setTable] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<{ customer: CatalogCustomer; section: 'price' | 'link' } | null>(null);
   const [saved, setSaved] = useState<CatalogCustomer | null>(null);
   const canManage = canAccess('commercial.manage') && (user?.role === 'ADMIN' || user?.role === 'MANAGER');
   const query = useQuery({
-    queryKey: ['catalog-customers', term, unlinked, page],
-    queryFn: () => api.catalogCustomers(token!, { search: term, unlinked, page }),
+    queryKey: ['catalog-customers', term, unlinked, table, page],
+    queryFn: () => api.catalogCustomers(token!, { search: term, unlinked, table, page }),
     enabled: Boolean(token), refetchInterval: 30_000, retry: false,
   });
   const pageCount = Math.max(1, Math.ceil((query.data?.total ?? 0) / (query.data?.pageSize ?? 50)));
@@ -163,6 +164,13 @@ export function CatalogCustomersPage() {
       </div>
       <div className="catalog-filters">
         <label className="catalog-search"><Search size={18} /><input type="search" aria-label="Buscar cadastro no catálogo" value={search} maxLength={120} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder="Nome, loja, e-mail, telefone ou CL" /></label>
+        <label className="catalog-table-filter">
+          <Tag size={16} aria-hidden="true" />
+          <select aria-label="Filtrar por tabela de preços" value={table} onChange={event => { setTable(event.target.value); setPage(1); }}>
+            <option value="">Todas as tabelas</option>
+            {choices.map(choice => <option key={choice.value} value={choice.value}>Tabela {choice.label}{choice.value === 5 ? ' (padrão)' : ''}</option>)}
+          </select>
+        </label>
         <div className="catalog-segmented" aria-label="Filtrar por vínculo">
           <button type="button" aria-pressed={!unlinked} onClick={() => { setUnlinked(false); setPage(1); }}>Todos</button>
           <button type="button" aria-pressed={unlinked} onClick={() => { setUnlinked(true); setPage(1); }}>Sem vínculo</button>
@@ -185,15 +193,22 @@ export function CatalogCustomersPage() {
               {customer.contact_confirmed_at ? <small>Conferido pela equipe</small> : <small>Aguardando conferência</small>}
             </div>
             <div className="catalog-account-link">{customer.customer_code ? <><strong><Link2 size={15} /> {customer.customer_code}</strong><small>{customer.customer_name}</small></> : <span className="catalog-pill catalog-pending">Sem vínculo</span>}</div>
-            <div className="catalog-account-tier">{canManage ? <button type="button" className="catalog-change-price" aria-label={`Alterar tabela de ${customer.full_name}, atual ${priceLabel(customer)}`} onClick={() => { setDeletedName(''); setSaved(null); setEditing({ customer, section: 'price' }); }}><strong>{priceLabel(customer)}</strong><span>Alterar tabela</span></button> : <span className={`catalog-pill${currentPrice(customer) !== 5 ? ' catalog-special' : ''}`}>{priceLabel(customer)}</span>}</div>
-            {canManage && <div className="catalog-actions"><button type="button" className="secondary-button catalog-edit-button" aria-label={`${customer.customer_code ? 'Editar vínculo de' : 'Vincular'} ${customer.full_name}`} onClick={() => { setDeletedName(''); setSaved(null); setEditing({ customer, section: 'link' }); }}>
+            <div className="catalog-account-tier">
+              <span className={`catalog-pill${currentPrice(customer) !== 5 ? ' catalog-special' : ''}`}>{priceLabel(customer)}</span>
+            </div>
+            {canManage && <div className="catalog-actions">
+              <button type="button" className="secondary-button catalog-change-price" aria-label={`Alterar tabela de ${customer.full_name}, atual ${priceLabel(customer)}`}
+                onClick={() => { setDeletedName(''); setSaved(null); setEditing({ customer, section: 'price' }); }}>
+                <Pencil size={15} aria-hidden="true" /> Alterar tabela
+              </button>
+              <button type="button" className="secondary-button catalog-edit-button" aria-label={`${customer.customer_code ? 'Editar vínculo de' : 'Vincular'} ${customer.full_name}`} onClick={() => { setDeletedName(''); setSaved(null); setEditing({ customer, section: 'link' }); }}>
               {customer.customer_code ? 'Editar vínculo' : 'Vincular cliente'} <ArrowRight size={15} />
             </button><button type="button" className="catalog-remove" aria-label={`Excluir cadastro de ${customer.full_name}`} title="Excluir cadastro" onClick={() => { removal.reset(); setDeleting(customer); }}><Trash2 size={17} /></button></div>}
           </li>)}
         </ul>
         {pageCount > 1 && <div className="catalog-pagination"><button type="button" className="secondary-button" disabled={page === 1} onClick={() => setPage(page - 1)}><ArrowLeft size={16} /> Anterior</button>
           <span>Página {page} de {pageCount}</span><button type="button" className="secondary-button" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>Próxima <ArrowRight size={16} /></button></div>}
-      </> : <p className="catalog-empty">{term ? 'Nenhum cadastro corresponde à busca.' : unlinked ? 'Todos os cadastros já estão vinculados.' : 'Os cadastros aparecerão aqui quando clientes criarem uma conta.'}</p>)}
+      </> : <p className="catalog-empty">{table ? 'Nenhum cadastro corresponde aos filtros selecionados.' : term ? 'Nenhum cadastro corresponde à busca.' : unlinked ? 'Todos os cadastros já estão vinculados.' : 'Os cadastros aparecerão aqui quando clientes criarem uma conta.'}</p>)}
     </section>
     {deleting && <dialog ref={deleteDialog} className="catalog-delete-dialog" aria-labelledby="catalog-delete-title" onCancel={event => { event.preventDefault(); if (!removal.isPending) setDeleting(null); }}>
       <div className="catalog-delete-icon"><Trash2 size={23} /></div>

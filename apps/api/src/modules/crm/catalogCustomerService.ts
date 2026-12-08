@@ -33,12 +33,17 @@ async function withCustomerNames(rows: CatalogCustomer[]): Promise<CatalogCustom
   return rows.map(row => ({ ...row, customer_name: names.get(row.customer_code || '') || null }));
 }
 
-export async function listCatalogCustomers(input: { search: string; unlinked: boolean; page: number }): Promise<CatalogCustomerPage> {
+export async function listCatalogCustomers(input: { search: string; unlinked: boolean; page: number; table?: string }): Promise<CatalogCustomerPage> {
   let query = catalogClient().from('catalog_customers').select('*', { count: 'exact' });
   // Somente texto: nunca interpolar operadores PostgREST fornecidos pelo usuário.
   const search = input.search.replace(/[^\p{L}\p{N}@. +_-]/gu, '').trim().slice(0, 120);
   if (search) query = query.or(['full_name', 'company', 'email', 'phone', 'customer_code'].map(field => `${field}.ilike.%${search}%`).join(','));
   if (input.unlinked) query = query.is('customer_code', null);
+  if (input.table) {
+    query = /^[1-5]$/.test(input.table)
+      ? query.is('price_column', null).eq('price_tier', Number(input.table))
+      : query.eq('price_column', input.table);
+  }
   const { data, count, error } = await query.order('created_at', { ascending: false }).order('id')
     .range((input.page - 1) * 50, input.page * 50 - 1);
   if (error) throw new HttpError(502, 'Não foi possível consultar os cadastros do Orçamento Fácil.');
