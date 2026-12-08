@@ -39,12 +39,17 @@ describe("permissionService", () => {
     expect(effective).toContain("admin.users.manage");
   });
 
-  it("gives the seller role the same access the sellers had as viewers", () => {
-    expect(ROLE_PERMISSIONS.vendas).toEqual(ROLE_PERMISSIONS.viewer);
+  it("lets sellers consult credit without changing financial settings", () => {
+    expect(ROLE_PERMISSIONS.vendas).toEqual(expect.arrayContaining(ROLE_PERMISSIONS.viewer));
     expect(ROLE_PERMISSIONS.vendas).toContain("commercial.customers.view");
     expect(ROLE_PERMISSIONS.vendas).not.toContain("messages.inbox.view");
-    expect(ROLE_PERMISSIONS.vendas).not.toContain("finance.customers.view");
+    expect(ROLE_PERMISSIONS.vendas).toContain("finance.customers.view");
+    expect(ROLE_PERMISSIONS.vendas).not.toContain("finance.manage");
     expect(ROLE_PERMISSIONS.vendas).not.toContain("admin.users.manage");
+  });
+
+  it("still honors an explicit denial of customer finance access", () => {
+    expect(computeEffectivePermissions({ role: "vendas", overrides: [{ permissionKey: "finance.customers.view", allowed: false }] })).not.toContain("finance.customers.view");
   });
 
   it("normalizes legacy roles without leaking manager as admin", () => {

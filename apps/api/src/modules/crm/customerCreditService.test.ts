@@ -67,7 +67,7 @@ describe("isCustomerCreditSourceCurrent", () => {
     expect(
       isCustomerCreditSourceCurrent(
         {
-          parserVersion: 8,
+          parserVersion: 9,
           sourceFilePath: "/XP SALDO TEMPORARIO/SALDO VENDAS - 22.07.xlsx",
           sourceFileSizeBytes: 62_333_071,
           sourceFileUpdatedAt: "2026-07-22 20:01:10+00",
@@ -83,6 +83,30 @@ describe("isCustomerCreditSourceCurrent", () => {
 });
 
 describe("parseCustomerCreditWorkbook", () => {
+  it("reads the current Portuguese RESUMO headers without zeroing debts", async () => {
+    const dir = await createTempDir();
+    const workbookPath = path.join(dir, "SALDO VENDAS - atual.xlsx");
+    await createWorkbook(workbookPath, [
+      ["COD", "Cliente", " Devedor ", " CREDITO ", " CREDITO INTERNO ", "PRAZO"],
+      ["CL542", "Vini Cell", "-R$ 24,443.57", "R$ 100,000.00", "R$ 100,000.00", "20"],
+      ["CL034", "Leomar", "-R$ 334,782.39", "R$ 300,000.00", "R$ 500,000.00", "30"],
+      ["CL600", "Quitado", "R$ 0.00", "R$ 10,000.00", null, null],
+      ["CL601", "Saldo a favor", "R$ 50.00", null, null, null],
+    ]);
+    const parsed = await parseCustomerCreditWorkbook(workbookPath);
+    expect(parsed.rows[0]).toMatchObject({ sourceDisplayName: "Vini Cell", debtAmount: 24443.57, creditLimit: 100000, availableCreditAmount: 75556.43, paymentTerm: 20 });
+    expect(parsed.rows[1]).toMatchObject({ debtAmount: 334782.39, hasOverCredit: true });
+    expect(parsed.rows[2]).toMatchObject({ debtAmount: 0, creditLimit: 10000 });
+    expect(parsed.rows[3]).toMatchObject({ debtAmount: 0, creditBalanceAmount: 50 });
+  });
+
+  it("rejects a missing balance column instead of importing every balance as zero", async () => {
+    const dir = await createTempDir();
+    const workbookPath = path.join(dir, "SALDO VENDAS - sem saldo.xlsx");
+    await createWorkbook(workbookPath, [["COD", "Cliente", " CREDITO "], ["CL542", "Vini Cell", 100000]]);
+    await expect(parseCustomerCreditWorkbook(workbookPath)).rejects.toThrow("Devedor");
+  });
+
   it("derives debt, available credit and real over-credit state from RESUMO", async () => {
     const dir = await createTempDir();
     const workbookPath = path.join(dir, "SALDO VENDAS - 14.04.xlsx");

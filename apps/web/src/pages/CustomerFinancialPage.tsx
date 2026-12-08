@@ -234,7 +234,7 @@ export function CustomerFinancialPageView({
         <div className="panel-header customer-financial-header">
           <div>
             <p className="eyebrow">Clientes / Financeiro</p>
-            <h2 className="premium-header-title">Financeiro por cliente</h2>
+            <h2 className="premium-header-title">Crédito e dívidas por cliente</h2>
             <p className="panel-subcopy">
               Todos os clientes cadastrados aparecem aqui, inclusive os que ainda não possuem crédito informado.
             </p>
