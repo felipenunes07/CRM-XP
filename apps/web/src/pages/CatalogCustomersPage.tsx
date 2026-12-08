@@ -8,12 +8,12 @@ import { usePermissions } from '../hooks/usePermissions';
 import './catalogCustomers.css';
 
 type PriceChoice = CatalogCustomer['price_tier'] | CatalogSpecialPriceColumn;
-const choices: { value: PriceChoice; label: string; code: string }[] = [
-  { value: 5, label: '+5', code: 'Padrão' }, { value: 4, label: '+4', code: 'Fg1!Tz' },
-  { value: 3, label: '+3', code: 'kL7%wQ' }, { value: 2, label: '+2', code: 'Zm2$Hn' },
-  { value: 1, label: '+1', code: 'tR9@qP' }, { value: '0', label: '0', code: 'Ab3#Xy' },
-  { value: '-1', label: '−1', code: 'Jm0=Rk' }, { value: '-2', label: '−2', code: 'Xy4?cV' },
-  { value: '3%', label: '−3%', code: 'qH6+uB' }, { value: '5%', label: '−5%', code: 'Wp5*eM' },
+const choices: { value: PriceChoice; label: string }[] = [
+  { value: 5, label: '+5' }, { value: 4, label: '+4' },
+  { value: 3, label: '+3' }, { value: 2, label: '+2' },
+  { value: 1, label: '+1' }, { value: '0', label: '0' },
+  { value: '-1', label: '−1' }, { value: '-2', label: '−2' },
+  { value: '3%', label: '−3%' }, { value: '5%', label: '−5%' },
 ];
 const currentPrice = (account: CatalogCustomer) => account.price_column ?? account.price_tier;
 const priceLabel = (account: CatalogCustomer) => choices.find(option => option.value === currentPrice(account))?.label;
@@ -28,8 +28,8 @@ function useSearchTerm(value: string) {
   return term;
 }
 
-function CustomerEditor({ customer, onClose, onSaved }: {
-  customer: CatalogCustomer; onClose: () => void; onSaved: (saved: CatalogCustomer) => void;
+function CustomerEditor({ customer, initialSection, onClose, onSaved }: {
+  customer: CatalogCustomer; initialSection: 'price' | 'link'; onClose: () => void; onSaved: (saved: CatalogCustomer) => void;
 }) {
   const { token } = useAuth();
   const queryClient = useQueryClient();
@@ -38,7 +38,7 @@ function CustomerEditor({ customer, onClose, onSaved }: {
   const [confirmContact, setConfirmContact] = useState(false);
   const [linked, setLinked] = useState<CatalogCustomerMatch | null>(customer.customer_code ?
     { id: customer.crm_customer_id ?? '', code: customer.customer_code, name: customer.customer_name || customer.customer_code } : null);
-  const [searching, setSearching] = useState(!linked);
+  const [searching, setSearching] = useState(!linked && initialSection === 'link');
   const [search, setSearch] = useState('');
   const term = useSearchTerm(search);
   const matches = useQuery({
@@ -77,13 +77,14 @@ function CustomerEditor({ customer, onClose, onSaved }: {
           <p>{[customer.company, customer.email, customer.phone].filter(Boolean).join(' · ')}</p></div>
         <button type="button" className="secondary-button catalog-icon" aria-label="Fechar configuração" disabled={mutation.isPending} onClick={onClose}><X size={19} /></button>
       </header>
-      <div className="catalog-drawer-body">
+      <div className="catalog-drawer-body" data-section={initialSection}>
         <section className="catalog-field">
           <h3><Link2 size={18} /> Cliente no CRM</h3>
           {linked && <div className="catalog-linked"><Check size={18} /><span><strong>{linked.name}</strong><small>{linked.code}</small></span>
             <button type="button" className="catalog-text-button" disabled={mutation.isPending} onClick={() => setSearching(!searching)}>{searching ? 'Fechar busca' : 'Trocar'}</button>
             <button type="button" className="catalog-text-button" disabled={mutation.isPending} onClick={() => { setLinked(null); setSearching(true); }}>Remover</button>
           </div>}
+          {!linked && !searching && <button type="button" className="secondary-button" onClick={() => setSearching(true)}><Link2 size={16} /> Vincular cliente</button>}
           {searching && <>
             <p>Selecione o cliente que poderá consultar os próprios pedidos nesta conta.</p>
             <label className="catalog-search"><Search size={18} /><input type="search" aria-label="Buscar cliente no CRM" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar por CL, nome, telefone ou e-mail" maxLength={120} /></label>
@@ -96,15 +97,16 @@ function CustomerEditor({ customer, onClose, onSaved }: {
             </ul> : <p>Nenhum cliente encontrado. Tente pelo CL ou parte do nome.</p>)}
           </>}
         </section>
-        <fieldset className="catalog-field">
+        <fieldset className="catalog-field catalog-price-field">
           <legend><Tag size={18} /> Tabela de preços</legend>
+          <p>Escolha a tabela para este cadastro. Atual: <strong>{priceLabel(customer)}</strong>.</p>
           <div className="catalog-tier-options">
             {choices.map(option => <label key={option.value} className="catalog-tier-option">
               <input type="radio" name="priceTier" value={option.value} aria-label={'Tabela ' + option.label} checked={option.value === priceTier} disabled={mutation.isPending} onChange={() => setPriceTier(option.value)} />
-              <span><strong>{option.label}</strong><small>{option.code}</small></span>
+              <span><strong>{option.label}</strong>{option.value === 5 && <small>Padrão</small>}</span>
             </label>)}
           </div>
-          <p>O catálogo usa o preço da coluna escolhida. Promoções mantêm o valor da oferta.</p>
+          <p>O catálogo usa o preço da coluna escolhida. Promoções mantêm o valor da oferta. Se a coluna estiver vazia na planilha, o produto mantém o preço padrão.</p>
         </fieldset>
         {needsConfirmation && <div className="catalog-field">
           <label className="catalog-confirm-contact"><input type="checkbox" checked={confirmContact} disabled={mutation.isPending} onChange={event => setConfirmContact(event.target.checked)} /> Conferi o contato do cliente por um canal conhecido da XP</label>
@@ -114,7 +116,7 @@ function CustomerEditor({ customer, onClose, onSaved }: {
       <footer className="catalog-drawer-footer">
         {mutation.isError && <p role="alert" className="inline-error">{mutation.error.message}</p>}
         <div><button type="button" className="secondary-button" disabled={mutation.isPending} onClick={onClose}>Cancelar</button>
-          <button className="primary-button" disabled={mutation.isPending || !changed || (needsConfirmation && !confirmContact)}><Check size={17} /> {mutation.isPending ? 'Salvando…' : 'Salvar vínculo e tabela'}</button></div>
+          <button className="primary-button" disabled={mutation.isPending || !changed || (needsConfirmation && !confirmContact)}><Check size={17} /> {mutation.isPending ? 'Salvando…' : 'Salvar alterações'}</button></div>
       </footer>
     </form>
   </dialog>;
@@ -139,7 +141,7 @@ export function CatalogCustomersPage() {
   const term = useSearchTerm(search);
   const [unlinked, setUnlinked] = useState(false);
   const [page, setPage] = useState(1);
-  const [editing, setEditing] = useState<CatalogCustomer | null>(null);
+  const [editing, setEditing] = useState<{ customer: CatalogCustomer; section: 'price' | 'link' } | null>(null);
   const [saved, setSaved] = useState<CatalogCustomer | null>(null);
   const canManage = canAccess('commercial.manage') && (user?.role === 'ADMIN' || user?.role === 'MANAGER');
   const query = useQuery({
@@ -183,9 +185,9 @@ export function CatalogCustomersPage() {
               {customer.contact_confirmed_at ? <small>Conferido pela equipe</small> : <small>Aguardando conferência</small>}
             </div>
             <div className="catalog-account-link">{customer.customer_code ? <><strong><Link2 size={15} /> {customer.customer_code}</strong><small>{customer.customer_name}</small></> : <span className="catalog-pill catalog-pending">Sem vínculo</span>}</div>
-            <div className="catalog-account-tier"><span className={`catalog-pill${currentPrice(customer) !== 5 ? ' catalog-special' : ''}`}>{priceLabel(customer)}</span></div>
-            {canManage && <div className="catalog-actions"><button type="button" className="secondary-button catalog-edit-button" aria-label={`${customer.customer_code ? 'Editar' : 'Vincular'} ${customer.full_name}`} onClick={() => { setDeletedName(''); setSaved(null); setEditing(customer); }}>
-              {customer.customer_code ? 'Editar' : 'Vincular'} <ArrowRight size={15} />
+            <div className="catalog-account-tier">{canManage ? <button type="button" className="catalog-change-price" aria-label={`Alterar tabela de ${customer.full_name}, atual ${priceLabel(customer)}`} onClick={() => { setDeletedName(''); setSaved(null); setEditing({ customer, section: 'price' }); }}><strong>{priceLabel(customer)}</strong><span>Alterar tabela</span></button> : <span className={`catalog-pill${currentPrice(customer) !== 5 ? ' catalog-special' : ''}`}>{priceLabel(customer)}</span>}</div>
+            {canManage && <div className="catalog-actions"><button type="button" className="secondary-button catalog-edit-button" aria-label={`${customer.customer_code ? 'Editar vínculo de' : 'Vincular'} ${customer.full_name}`} onClick={() => { setDeletedName(''); setSaved(null); setEditing({ customer, section: 'link' }); }}>
+              {customer.customer_code ? 'Editar vínculo' : 'Vincular cliente'} <ArrowRight size={15} />
             </button><button type="button" className="catalog-remove" aria-label={`Excluir cadastro de ${customer.full_name}`} title="Excluir cadastro" onClick={() => { removal.reset(); setDeleting(customer); }}><Trash2 size={17} /></button></div>}
           </li>)}
         </ul>
@@ -202,6 +204,6 @@ export function CatalogCustomersPage() {
       <div className="catalog-delete-actions"><button type="button" className="secondary-button" autoFocus disabled={removal.isPending} onClick={() => setDeleting(null)}>Cancelar</button>
         <button type="button" className="catalog-confirm-delete" disabled={removal.isPending} onClick={() => removal.mutate(deleting)}>{removal.isPending ? 'Excluindo…' : 'Excluir cadastro'}</button></div>
     </dialog>}
-    {editing && <CustomerEditor key={editing.id} customer={editing} onClose={() => setEditing(null)} onSaved={result => { setEditing(null); setSaved(result); }} />}
+    {editing && <CustomerEditor key={editing.customer.id} customer={editing.customer} initialSection={editing.section} onClose={() => setEditing(null)} onSaved={result => { setEditing(null); setSaved(result); }} />}
   </div>;
 }
