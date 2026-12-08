@@ -23,7 +23,7 @@ catalogCustomerRoutes.patch('/:id', requirePermission('commercial.manage'), requ
     const id = z.string().uuid().parse(request.params.id);
     const input = z.object({ priceTier: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
       customerCode: z.string().trim().max(40).regex(/^[A-Za-z0-9 -]*$/).nullable(),
-      updatedAt: z.string().datetime({ offset: true }) }).strict().parse(request.body);
+      updatedAt: z.string().datetime({ offset: true }), confirmContact: z.boolean().optional() }).strict().parse(request.body);
     response.json(await updateCatalogCustomer(id, input, request.user!.id));
   } catch (error) { next(error); }
 });

@@ -3,12 +3,21 @@ import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerPage, Catalo
 import { env } from '../../lib/env.js';
 import { HttpError } from '../../lib/httpError.js';
 import { pool } from '../../db/client.js';
+import { getSupabaseUrl } from '../platform/supabaseAdmin.js';
+
+const sharedCatalogUrl = 'https://gxvxgpwdgkeskttasrfz.supabase.co';
 
 function catalogClient() {
-  if (!env.CATALOG_SUPABASE_URL || !env.CATALOG_SUPABASE_SERVICE_ROLE_KEY) {
+  let url = env.CATALOG_SUPABASE_URL;
+  let key = env.CATALOG_SUPABASE_SERVICE_ROLE_KEY;
+  if (!url && !key && getSupabaseUrl().replace(/\/$/, '') === sharedCatalogUrl) {
+    url = sharedCatalogUrl;
+    key = env.SUPABASE_SERVICE_ROLE_KEY;
+  }
+  if (!url || !key) {
     throw new HttpError(503, 'Configure a integração do Orçamento Fácil no servidor do CRM.');
   }
-  return createClient(env.CATALOG_SUPABASE_URL, env.CATALOG_SUPABASE_SERVICE_ROLE_KEY, {
+  return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }) },
   });
@@ -44,7 +53,11 @@ export async function updateCatalogCustomer(id: string, input: CatalogCustomerUp
   }
   const { data, error } = await client.from('catalog_customers').update({
     price_tier: input.priceTier, customer_code: code, updated_by: actorId,
+    ...(input.confirmContact ? { contact_confirmed_at: new Date().toISOString() } : {}),
   }).eq('id', id).eq('updated_at', input.updatedAt).select('*').maybeSingle();
+  if (error?.message === 'catalog_contact_confirmation_required') {
+    throw new HttpError(400, 'Confirme o contato do cliente antes de salvar o vínculo ou liberar uma tabela diferenciada.');
+  }
   if (error) throw new HttpError(502, 'Não foi possível salvar a tabela do cliente.');
   if (!data) throw new HttpError(409, 'Este cadastro foi alterado por outra pessoa. Atualize a lista antes de salvar.');
   return (await withCustomerNames([data as CatalogCustomer]))[0]!;
