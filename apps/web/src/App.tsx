@@ -15,6 +15,7 @@ const ExecutiveSalesDashboardPage = lazy(async () => ({
 const AttendantsPage = lazy(async () => ({ default: (await import("./pages/AttendantsPage")).AttendantsPage }));
 const TarefasPage = lazy(() => import("./pages/TarefasPage"));
 const ReturnsPage = lazy(async () => ({ default: (await import("./pages/ReturnsPage")).ReturnsPage }));
+const CatalogCustomersPage = lazy(async () => ({ default: (await import("./pages/CatalogCustomersPage")).CatalogCustomersPage }));
 const CustomersPage = lazy(async () => ({ default: (await import("./pages/CustomersPage")).CustomersPage }));
 const CustomerFinancialPage = lazy(async () => ({
   default: (await import("./pages/CustomerFinancialPage")).CustomerFinancialPage,
@@ -163,6 +164,7 @@ export default function App() {
             <Route path="/central-decisao" element={<PermissionElement permission="reports.executive.view"><DecisionCenterPage /></PermissionElement>} />
             <Route path="/pipeline" element={<PermissionElement permission="commercial.pipeline.view"><PipelinePage /></PermissionElement>} />
             <Route path="/atendentes" element={<PermissionElement permission="reports.attendants.view"><AttendantsPage /></PermissionElement>} />
+            <Route path="/clientes/orcamento-facil" element={<PermissionElement permission="commercial.customers.view"><CatalogCustomersPage /></PermissionElement>} />
             <Route path="/clientes" element={<PermissionElement permission="commercial.customers.view"><CustomersPage /></PermissionElement>} />
             <Route path="/clientes/crescimento" element={<PermissionElement permission="commercial.customers.view"><CustomerGrowthPage /></PermissionElement>} />
             <Route path="/clientes/financeiro" element={<PermissionElement permission="finance.customers.view"><CustomerFinancialPage /></PermissionElement>} />

@@ -1,3 +1,4 @@
+import { catalogCustomerRoutes } from "./modules/crm/catalogCustomerRoutes.js";
 import cors from "cors";
 import express from "express";
 import { promises as fsPromises } from "node:fs";
@@ -1177,6 +1178,7 @@ export function createApp() {
   app.use("/api/whatsapp-campaigns", requirePermission("messages.broadcast.view"));
   app.use("/api/whatsapp-groups", requirePermission("messages.broadcast.view"));
   app.use("/api/returns", returnRoutes);
+  app.use("/api/catalog-customers", catalogCustomerRoutes);
 
   app.get("/api/auth/me", (request, response) => {
     response.json({ user: request.user });

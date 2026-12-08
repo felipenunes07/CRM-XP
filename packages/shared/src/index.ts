@@ -3361,3 +3361,31 @@ export * from "./returns.js";
 export * from "./returnFactories.js";
 export * from './returnNative.js';
 export * from './returnWork.js';
+
+
+export interface CatalogCustomer {
+  id: string;
+  full_name: string;
+  company: string;
+  email: string | null;
+  phone: string | null;
+  email_verified: boolean;
+  phone_verified: boolean;
+  city: string;
+  state: string;
+  address: string;
+  price_tier: 1 | 2 | 3 | 4 | 5;
+  customer_code: string | null;
+  customer_name?: string | null;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+}
+export interface CatalogCustomerPage { items: CatalogCustomer[]; total: number; page: number; pageSize: number; }
+export interface CatalogCustomerUpdate { priceTier: CatalogCustomer['price_tier']; customerCode: string | null; updatedAt: string; }
+
+export interface CatalogCustomerMatch {
+  id: string;
+  code: string;
+  name: string;
+}

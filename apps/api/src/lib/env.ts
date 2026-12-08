@@ -25,6 +25,8 @@ const flexibleBoolean = (defaultValue: boolean) =>
   }, z.boolean());
 
 const envSchema = z.object({
+  CATALOG_SUPABASE_URL: z.string().default(""),
+  CATALOG_SUPABASE_SERVICE_ROLE_KEY: z.string().default(""),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().default(4000),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),

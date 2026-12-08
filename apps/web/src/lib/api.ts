@@ -1,3 +1,4 @@
+import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerPage, CatalogCustomerUpdate } from "@olist-crm/shared";
 import type {
   ReturnCatalogProduct,ReturnExecutionInputMap,ReturnBatchInput,ReturnFactoryAvailable,ReturnFactoryBatch,ReturnFactoryBatchList,
   AutomationActivityQuery, AutomationActivityResponse,
@@ -531,6 +532,16 @@ async function request<T>(
 }
 
 export const api = {
+  catalogCustomers(token: string, query: { search: string; unlinked: boolean; page: number }) {
+    const params = new URLSearchParams({ search: query.search, unlinked: String(query.unlinked), page: String(query.page) });
+    return request<CatalogCustomerPage>(`/api/catalog-customers?${params}`, { cache: 'no-store' }, token);
+  },
+  catalogCustomerMatches(token: string, search: string, signal: AbortSignal) {
+    return request<CatalogCustomerMatch[]>(`/api/catalog-customers/matches?${new URLSearchParams({ search })}`, { signal }, token);
+  },
+  updateCatalogCustomer(token: string, id: string, input: CatalogCustomerUpdate) {
+    return request<CatalogCustomer>(`/api/catalog-customers/${id}`, { method: 'PATCH', body: JSON.stringify(input) }, token);
+  },
   returnQueue(token: string, query: { search: string; stage: string; mine: string; page: number;factory?:string }) {
     return request<ReturnQueue>(`/api/returns?${new URLSearchParams({ ...query, page: String(query.page) })}`, {}, token);
   },
