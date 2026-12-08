@@ -532,8 +532,9 @@ async function request<T>(
 }
 
 export const api = {
-  catalogCustomers(token: string, query: { search: string; unlinked: boolean; page: number }) {
+  catalogCustomers(token: string, query: { search: string; unlinked: boolean; page: number; table?: string }) {
     const params = new URLSearchParams({ search: query.search, unlinked: String(query.unlinked), page: String(query.page) });
+    if (query.table) params.set('table', query.table);
     return request<CatalogCustomerPage>(`/api/catalog-customers?${params}`, { cache: 'no-store' }, token);
   },
   catalogCustomerMatches(token: string, search: string, signal: AbortSignal) {

@@ -35,6 +35,7 @@ catalogCustomerRoutes.post('/loyalty/preview', ...canManageCatalog, async (reque
 catalogCustomerRoutes.get('/', async (request, response, next) => {
   try {
     const input = z.object({ search: z.string().max(120).default(''), unlinked: z.enum(['true', 'false']).default('false'),
+      table: z.enum(['5', '4', '3', '2', '1', '0', '-1', '-2', '3%', '5%']).optional(),
       page: z.coerce.number().int().min(1).max(100000).default(1) }).parse(request.query);
     response.json(await listCatalogCustomers({ ...input, unlinked: input.unlinked === 'true' }));
   } catch (error) { next(error); }

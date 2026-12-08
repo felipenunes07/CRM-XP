@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ query: vi.fn(), result: { data: null as unknown, error: null as unknown, count: 0 },
-  update: vi.fn(), eq: vi.fn(), createClient: vi.fn(), authUser: vi.fn(), accountRow: vi.fn(), env: {
+  update: vi.fn(), eq: vi.fn(), is: vi.fn(), createClient: vi.fn(), authUser: vi.fn(), accountRow: vi.fn(), env: {
     CATALOG_SUPABASE_URL: '', CATALOG_SUPABASE_SERVICE_ROLE_KEY: '',
     SUPABASE_URL: '', VITE_SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '',
   } }));
@@ -9,7 +9,8 @@ vi.mock('../../lib/env.js', () => ({ env: mocks.env }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: (...args: unknown[]) => {
   mocks.createClient(...args);
   const builder: Record<string, unknown> = {};
-  for (const name of ['from', 'select', 'or', 'is', 'order']) builder[name] = () => builder;
+  for (const name of ['from', 'select', 'or', 'order']) builder[name] = () => builder;
+  builder.is = (...values: unknown[]) => { mocks.is(...values); return builder; };
   builder.update = (value: unknown) => { mocks.update(value); return builder; };
   builder.eq = (...values: unknown[]) => { mocks.eq(...values); return builder; };
   builder.auth = { getUser: mocks.authUser };
@@ -30,6 +31,17 @@ describe('integração de cadastros entre catálogo e CRM', () => {
     mocks.query.mockResolvedValue({ rows: [{ id: 'crm-id' }] });
     mocks.authUser.mockResolvedValue({ data: { user: { id: 'catalog-a', role: 'catalog_customer' } }, error: null });
     mocks.accountRow.mockReset().mockImplementation(() => mocks.result);
+  });
+  it.each(['5', '3', '0', '-1', '-2', '3%', '5%'])('filtra a tabela efetiva %s junto com o vínculo', async table => {
+    mocks.result.data = [];
+    await listCatalogCustomers({ search: '', page: 1, unlinked: true, table });
+    expect(mocks.is).toHaveBeenCalledWith('customer_code', null);
+    if (table === '5' || table === '3') {
+      expect(mocks.is).toHaveBeenCalledWith('price_column', null);
+      expect(mocks.eq).toHaveBeenCalledWith('price_tier', Number(table));
+    } else {
+      expect(mocks.eq).toHaveBeenCalledWith('price_column', table);
+    }
   });
   it('não aceita um CL inexistente nem escreve no catálogo', async () => {
     mocks.query.mockResolvedValue({ rows: [] });
@@ -92,9 +104,10 @@ describe('integração de cadastros entre catálogo e CRM', () => {
   });
   it('restringe a consulta do histórico ao UUID e ao CL do próprio token', async () => {
     mocks.result.data = { id: 'catalog-a', crm_customer_id: 'crm-a', customer_code: 'CL100', contact_confirmed_at: 'proof' };
-    mocks.query.mockResolvedValue({ rows: [{ number: 'XP-01', date: '2026-06-02', total_cents: '10250', item_count: 2, internal_note: 'private' }] });
+    const items = [{ description: 'Tela', sku: 'T1', quantity: 2, unitPriceCents: 5125, lineTotalCents: 10250 }];
+    mocks.query.mockResolvedValue({ rows: [{ number: 'XP-01', date: '2026-06-02', total_cents: '10250', item_count: 1, items, internal_note: 'private' }] });
     await expect(getCatalogAccountOrders('catalog-token')).resolves.toEqual({
-      orders: [{ number: 'XP-01', date: '2026-06-02', totalCents: 10250, itemCount: 2 }],
+      orders: [{ number: 'XP-01', date: '2026-06-02', totalCents: 10250, itemCount: 1, items }],
     });
     expect(mocks.authUser).toHaveBeenCalledWith('catalog-token');
     expect(mocks.eq).toHaveBeenCalledWith('id', 'catalog-a');

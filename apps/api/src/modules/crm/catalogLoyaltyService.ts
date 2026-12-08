@@ -49,7 +49,7 @@ const localTodaySql = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
 
 // A situação atual do Olist pode estar ausente de uma venda conciliada com o histórico.
 const catalogOrdersSql = `
-  SELECT chosen.order_number, chosen.order_date, chosen.total_amount, chosen.item_count
+  SELECT chosen.id, chosen.order_number, chosen.order_date, chosen.total_amount, chosen.item_count
   FROM (
     SELECT DISTINCT ON (o.order_number)
       o.id, o.order_number, o.order_date, o.total_amount, o.item_count, o.source_system, o.status
@@ -89,12 +89,27 @@ export async function previewCatalogLoyalty(
 }
 
 export async function recentCatalogOrders(binding: { id: string; code: string }) {
-  const { rows } = await pool.query<{ number: string; date: string; total_cents: string; item_count: number }>(
-    `SELECT order_number AS number, order_date::text AS date, (total_amount * 100)::bigint::text AS total_cents, item_count
-     FROM (${catalogOrdersSql}) purchase
-     WHERE total_amount > 0
-     ORDER BY order_date DESC, order_number DESC LIMIT 8`,
+  const { rows } = await pool.query<{
+    number: string; date: string; total_cents: string; item_count: number;
+    items: { description: string; sku: string | null; quantity: number; unitPriceCents: number; lineTotalCents: number }[];
+  }>(
+    `WITH recent AS (
+       SELECT * FROM (${catalogOrdersSql}) purchase
+       WHERE total_amount > 0
+       ORDER BY order_date DESC, order_number DESC LIMIT 8
+     )
+     SELECT order_number AS number, order_date::text AS date, (total_amount * 100)::bigint::text AS total_cents, item_count,
+       COALESCE((
+         SELECT jsonb_agg(jsonb_build_object(
+           'description', oi.item_description, 'sku', oi.sku, 'quantity', oi.quantity,
+           'unitPriceCents', (oi.unit_price * 100)::bigint, 'lineTotalCents', (oi.line_total * 100)::bigint
+         ) ORDER BY oi.created_at, oi.id)
+         FROM order_items oi WHERE oi.order_id = recent.id
+       ), '[]'::jsonb) AS items
+     FROM recent ORDER BY order_date DESC, order_number DESC`,
     [binding.id, binding.code],
   );
-  return rows.map(row => ({ number: row.number, date: row.date, totalCents: Number(row.total_cents), itemCount: row.item_count }));
+  return rows.map(row => ({
+    number: row.number, date: row.date, totalCents: Number(row.total_cents), itemCount: row.item_count, items: row.items,
+  }));
 }
