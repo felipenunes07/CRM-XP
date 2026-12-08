@@ -3371,6 +3371,7 @@ export interface CatalogCustomer {
   phone: string | null;
   email_verified: boolean;
   phone_verified: boolean;
+  contact_confirmed_at?: string | null;
   city: string;
   state: string;
   address: string;
@@ -3382,7 +3383,12 @@ export interface CatalogCustomer {
   updated_by: string | null;
 }
 export interface CatalogCustomerPage { items: CatalogCustomer[]; total: number; page: number; pageSize: number; }
-export interface CatalogCustomerUpdate { priceTier: CatalogCustomer['price_tier']; customerCode: string | null; updatedAt: string; }
+export interface CatalogCustomerUpdate {
+  priceTier: CatalogCustomer['price_tier'];
+  customerCode: string | null;
+  updatedAt: string;
+  confirmContact?: boolean;
+}
 
 export interface CatalogCustomerMatch {
   id: string;

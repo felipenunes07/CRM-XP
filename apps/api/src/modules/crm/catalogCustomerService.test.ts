@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ query: vi.fn(), result: { data: null as unknown, error: null as unknown, count: 0 },
-  update: vi.fn(), eq: vi.fn(), env: { CATALOG_SUPABASE_URL: 'https://catalog.example.com', CATALOG_SUPABASE_SERVICE_ROLE_KEY: 'server-only' } }));
+  update: vi.fn(), eq: vi.fn(), createClient: vi.fn(), env: {
+    CATALOG_SUPABASE_URL: '', CATALOG_SUPABASE_SERVICE_ROLE_KEY: '',
+    SUPABASE_URL: '', VITE_SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '',
+  } }));
 vi.mock('../../db/client.js', () => ({ pool: { query: mocks.query } }));
 vi.mock('../../lib/env.js', () => ({ env: mocks.env }));
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => {
+vi.mock('@supabase/supabase-js', () => ({ createClient: (...args: unknown[]) => {
+  mocks.createClient(...args);
   const builder: Record<string, unknown> = {};
   for (const name of ['from', 'select', 'or', 'is', 'order']) builder[name] = () => builder;
   builder.update = (value: unknown) => { mocks.update(value); return builder; };
@@ -17,7 +21,11 @@ import { listCatalogCustomers, updateCatalogCustomer } from './catalogCustomerSe
 describe('integração de cadastros entre catálogo e CRM', () => {
   beforeEach(() => {
     vi.clearAllMocks(); mocks.result = { data: null, error: null, count: 0 };
+    mocks.env.CATALOG_SUPABASE_URL = 'https://catalog.example.com';
     mocks.env.CATALOG_SUPABASE_SERVICE_ROLE_KEY = 'server-only';
+    mocks.env.SUPABASE_URL = '';
+    mocks.env.VITE_SUPABASE_URL = '';
+    mocks.env.SUPABASE_SERVICE_ROLE_KEY = '';
     mocks.query.mockResolvedValue({ rows: [{ id: 'crm-id' }] });
   });
   it('não aceita um CL inexistente nem escreve no catálogo', async () => {
@@ -41,6 +49,26 @@ describe('integração de cadastros entre catálogo e CRM', () => {
   });
   it('integração não configurada informa indisponibilidade', async () => {
     mocks.env.CATALOG_SUPABASE_SERVICE_ROLE_KEY = '';
+    mocks.env.SUPABASE_URL = 'https://gxvxgpwdgkeskttasrfz.supabase.co';
+    mocks.env.SUPABASE_SERVICE_ROLE_KEY = 'crm-key';
     await expect(listCatalogCustomers({ search: '', page: 1, unlinked: false })).rejects.toMatchObject({ statusCode: 503 });
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+  it('usa a chave do CRM quando os dois aplicativos compartilham o projeto', async () => {
+    mocks.env.CATALOG_SUPABASE_URL = '';
+    mocks.env.CATALOG_SUPABASE_SERVICE_ROLE_KEY = '';
+    mocks.env.VITE_SUPABASE_URL = 'https://gxvxgpwdgkeskttasrfz.supabase.co/';
+    mocks.env.SUPABASE_SERVICE_ROLE_KEY = 'crm-key';
+    mocks.result.data = [];
+    await expect(listCatalogCustomers({ search: '', page: 1, unlinked: false })).resolves.toMatchObject({ items: [] });
+    expect(mocks.createClient).toHaveBeenCalledWith('https://gxvxgpwdgkeskttasrfz.supabase.co', 'crm-key', expect.any(Object));
+  });
+  it('não usa a chave do CRM para outro projeto', async () => {
+    mocks.env.CATALOG_SUPABASE_URL = '';
+    mocks.env.CATALOG_SUPABASE_SERVICE_ROLE_KEY = '';
+    mocks.env.SUPABASE_URL = 'https://other.example.com';
+    mocks.env.SUPABASE_SERVICE_ROLE_KEY = 'crm-key';
+    await expect(listCatalogCustomers({ search: '', page: 1, unlinked: false })).rejects.toMatchObject({ statusCode: 503 });
+    expect(mocks.createClient).not.toHaveBeenCalled();
   });
 });

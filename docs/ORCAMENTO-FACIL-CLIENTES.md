@@ -6,7 +6,7 @@ Quem tem `commercial.customers.view` pode consultar. Para alterar tabela/CL, o b
 
 ## Configuração
 
-O catálogo usa outro projeto Supabase. No servidor da API, configurar:
+Quando o CRM já usa o projeto Supabase do catálogo e tem `SUPABASE_SERVICE_ROLE_KEY` configurada, a API reutiliza essa conexão. Para conectar a partir de outro projeto, configurar o par abaixo no servidor da API:
 
 ```dotenv
 CATALOG_SUPABASE_URL=https://gxvxgpwdgkeskttasrfz.supabase.co
@@ -15,12 +15,12 @@ CATALOG_SUPABASE_SERVICE_ROLE_KEY=
 
 A chave deve pertencer ao projeto do catálogo e permanecer somente no servidor. A autenticação da equipe CRM continua usando as variáveis Supabase existentes. Sem integração configurada, a tela apresenta uma mensagem de indisponibilidade, sem simular uma lista vazia.
 
-Aplicar primeiro a migração e configurar Auth no repositório `felipenunes07/orcamento-rapido-catalogo-xp`, branch `codex/login-tabela-cliente`; seguir `docs/LOGIN-E-TABELAS-CRM.md` desse repositório. Não aplicar a migração do catálogo no banco do CRM.
+Aplicar primeiro a migração e configurar Auth conforme `docs/LOGIN-E-TABELAS-CRM.md` no repositório `felipenunes07/orcamento-rapido-catalogo-xp`. Aplicar a migração somente no projeto Supabase do catálogo.
 
 ## Operação
 
-1. O cliente se cadastra por e-mail ou telefone e avisa a equipe.
-2. Localizar por nome, loja, e-mail ou telefone. A tela identifica contatos confirmados e apenas informados.
+1. O cliente se cadastra com e-mail ou telefone e senha, e avisa a equipe.
+2. Localizar por nome, loja, e-mail ou telefone. Antes de vincular ou liberar a primeira tabela diferenciada, conferir o contato por um canal que a XP já conhece e marcar a confirmação na tela.
 3. Clicar **Vincular** ou **Editar**, buscar por nome, CL, telefone ou e-mail, selecionar o cadastro correto e escolher +1 a +5. É possível configurar tabela antes de vincular o CL ou remover o vínculo depois.
 4. Salvar. O servidor valida o CL, registra o operador e exige a versão que a tela leu. Se outro operador alterar a conta, atualizar a lista antes de tentar novamente.
 5. A tabela chega ao cliente logado em até 30 segundos ou ao voltar à janela do catálogo. É possível retornar ao Mais 5 a qualquer momento. Itens sem valor na coluna escolhida conservam o preço normal; peças com promoção conservam o preço promocional.

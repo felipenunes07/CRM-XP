@@ -26,6 +26,7 @@ function CustomerEditor({ customer, onClose, onSaved }: {
   const queryClient = useQueryClient();
   const dialog = useRef<HTMLDialogElement>(null);
   const [priceTier, setPriceTier] = useState(customer.price_tier);
+  const [confirmContact, setConfirmContact] = useState(false);
   const [linked, setLinked] = useState<CatalogCustomerMatch | null>(customer.customer_code ?
     { id: '', code: customer.customer_code, name: customer.customer_name || customer.customer_code } : null);
   const [searching, setSearching] = useState(!linked);
@@ -46,9 +47,13 @@ function CustomerEditor({ customer, onClose, onSaved }: {
   });
   useEffect(() => { dialog.current?.showModal(); }, []);
   const changed = priceTier !== customer.price_tier || (linked?.code ?? null) !== customer.customer_code;
+  const needsConfirmation = Boolean(linked && linked.code !== customer.customer_code)
+    || (priceTier < 5 && priceTier !== customer.price_tier && !customer.contact_confirmed_at);
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (changed) mutation.mutate({ priceTier, customerCode: linked?.code ?? null, updatedAt: customer.updated_at });
+    if (changed && (!needsConfirmation || confirmContact)) {
+      mutation.mutate({ priceTier, customerCode: linked?.code ?? null, updatedAt: customer.updated_at, confirmContact: needsConfirmation });
+    }
   }
 
   return <dialog ref={dialog} className="catalog-drawer" aria-labelledby="catalog-edit-title" onCancel={event => {
@@ -74,7 +79,7 @@ function CustomerEditor({ customer, onClose, onSaved }: {
             {matches.isFetching && <p role="status">Buscando no CRM…</p>}
             {matches.isError && <p role="alert" className="inline-error">Não foi possível buscar no CRM. <button className="catalog-text-button" type="button" onClick={() => void matches.refetch()}>Tentar de novo</button></p>}
             {term === search.trim() && matches.data && (matches.data.length ? <ul className="catalog-matches">
-              {matches.data.map(result => <li key={result.id}><button type="button" disabled={mutation.isPending} onClick={() => { setLinked(result); setSearching(false); }}>
+              {matches.data.map(result => <li key={result.id}><button type="button" disabled={mutation.isPending} onClick={() => { setLinked(result); setConfirmContact(false); setSearching(false); }}>
                 <span><strong>{result.name}</strong><small>{result.code}</small></span><span className="catalog-match-link">Vincular <ArrowRight size={15} /></span>
               </button></li>)}
             </ul> : <p>Nenhum cliente encontrado. Tente pelo CL ou parte do nome.</p>)}
@@ -90,11 +95,15 @@ function CustomerEditor({ customer, onClose, onSaved }: {
           </div>
           <p>{priceTier === 5 ? 'Esta conta verá o preço padrão e as promoções do catálogo.' : `Aplica a coluna +${priceTier} aos itens elegíveis. As peças em promoção mantêm seu preço promocional.`}</p>
         </fieldset>
+        {needsConfirmation && <div className="catalog-field">
+          <label><input type="checkbox" checked={confirmContact} disabled={mutation.isPending} onChange={event => setConfirmContact(event.target.checked)} /> Conferi o contato do cliente por um canal conhecido da XP</label>
+          <p>Use um contato que a XP já conhece para conferir quem criou a conta.</p>
+        </div>}
       </div>
       <footer className="catalog-drawer-footer">
         {mutation.isError && <p role="alert" className="inline-error">{mutation.error.message}</p>}
         <div><button type="button" className="secondary-button" disabled={mutation.isPending} onClick={onClose}>Cancelar</button>
-          <button className="primary-button" disabled={mutation.isPending || !changed}><Check size={17} /> {mutation.isPending ? 'Salvando…' : 'Salvar vínculo e tabela'}</button></div>
+          <button className="primary-button" disabled={mutation.isPending || !changed || (needsConfirmation && !confirmContact)}><Check size={17} /> {mutation.isPending ? 'Salvando…' : 'Salvar vínculo e tabela'}</button></div>
       </footer>
     </form>
   </dialog>;
@@ -163,6 +172,7 @@ export function CatalogCustomersPage() {
             <div className="catalog-contact">
               {customer.email && <span>{customer.email} {customer.email_verified && <Check size={14} aria-label="E-mail confirmado" />}</span>}
               {customer.phone && <span>{customer.phone} {customer.phone_verified && <Check size={14} aria-label="Telefone confirmado" />}</span>}
+              {customer.contact_confirmed_at ? <small>Conferido pela equipe</small> : <small>Aguardando conferência</small>}
             </div>
             <div className="catalog-account-link">{customer.customer_code ? <><strong><Link2 size={15} /> {customer.customer_code}</strong><small>{customer.customer_name}</small></> : <span className="catalog-pill catalog-pending">Sem vínculo</span>}</div>
             <div className="catalog-account-tier"><span className={`catalog-pill${customer.price_tier < 5 ? ' catalog-special' : ''}`}>+{customer.price_tier} {customer.price_tier === 5 && <small>Padrão</small>}</span></div>
