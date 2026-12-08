@@ -40,7 +40,7 @@ describe('integração de cadastros entre catálogo e CRM', () => {
     mocks.result.data = { id: 'id', customer_code: null, price_tier: 3 };
     await updateCatalogCustomer('id', { priceTier: 3, customerCode: ' cl123 ', updatedAt: 'version' }, 'staff');
     expect(mocks.query).toHaveBeenCalledWith('SELECT id FROM customers WHERE customer_code = $1', ['CL123']);
-    expect(mocks.update).toHaveBeenCalledWith({ price_tier: 3, customer_code: 'CL123', updated_by: 'staff', pricing_mode: 'manual' });
+    expect(mocks.update).toHaveBeenCalledWith({ price_tier: 3, customer_code: 'CL123', updated_by: 'staff', price_column: null, pricing_mode: 'manual' });
     expect(mocks.eq).toHaveBeenCalledWith('updated_at', 'version');
   });
   it('cadastro modificado por outro operador exige atualização', async () => {
@@ -77,10 +77,10 @@ describe('integração de cadastros entre catálogo e CRM', () => {
   it('fixa o UUID do CRM junto da conferência do vínculo', async () => {
     mocks.result.data = { id: 'catalog-a', customer_code: 'CL123', price_tier: 5 };
     await updateCatalogCustomer('catalog-a', {
-      priceTier: 5, customerCode: 'CL123', confirmContact: true, pricingMode: 'automatic', updatedAt: 'old',
+      priceTier: 5, customerCode: 'CL123', confirmContact: true, pricingMode: 'manual', updatedAt: 'old',
     }, 'staff');
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
-      crm_customer_id: 'crm-id', contact_confirmed_at: expect.any(String), pricing_mode: 'automatic',
+      crm_customer_id: 'crm-id', contact_confirmed_at: expect.any(String), pricing_mode: 'manual',
     }));
   });
   it('funcionário e conta sem vínculo fixado não leem pedidos', async () => {
@@ -115,14 +115,15 @@ describe('integração de cadastros entre catálogo e CRM', () => {
     });
     expect(mocks.query).not.toHaveBeenCalled();
   });
-  it('consulta a fidelidade ao vivo e preserva o perfil privado', async () => {
+  it('ignora as regras de faturamento e preserva o perfil privado', async () => {
     mocks.result.data = { id: 'catalog-a', crm_customer_id: 'crm-a', customer_code: 'CL100',
       contact_confirmed_at: 'proof', updated_at: 'same', pricing_mode: null, price_tier: 5 };
     mocks.query.mockResolvedValueOnce({ rows: [{ revision: 0, rules: { enabled: true, periodDays: null,
       thresholds: [{ tier: 4, minimumCents: 5000 }] } }] })
       .mockResolvedValueOnce({ rows: [{ qualifying_cents: '5000', qualifying_orders: 2 }] });
     const profile = await getCatalogAccountProfile('catalog-token');
-    expect(profile).toMatchObject({ price_tier: 4, pricing_source: 'loyalty' });
+    expect(profile).toMatchObject({ price_tier: 5, pricing_source: 'default' });
+    expect(mocks.query).not.toHaveBeenCalled();
     expect(profile).not.toHaveProperty('crm_customer_id');
     expect(profile).not.toHaveProperty('qualifying_cents');
   });

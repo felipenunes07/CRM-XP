@@ -12,7 +12,7 @@ function accountRead(reader: typeof getCatalogAccountProfile | typeof getCatalog
   const handler: import('express').RequestHandler = async (request, response, next) => {
     try {
       const origin = request.get('Origin');
-      if (origin && origin !== 'https://orcamento-rapido-catalogo-xp.vercel.app') {
+      if (origin && !['https://www.xpfactory.com.br', 'https://xpfactory.com.br', 'https://orcamento-rapido-catalogo-xp.vercel.app'].includes(origin)) {
         throw new HttpError(403, 'Origem não autorizada para o catálogo.');
       }
       if (Object.keys(request.query).length) throw new HttpError(400, 'Parâmetros inválidos.');

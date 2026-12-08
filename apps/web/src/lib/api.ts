@@ -542,6 +542,9 @@ export const api = {
   updateCatalogCustomer(token: string, id: string, input: CatalogCustomerUpdate) {
     return request<CatalogCustomer>(`/api/catalog-customers/${id}`, { method: 'PATCH', body: JSON.stringify(input) }, token);
   },
+  deleteCatalogCustomer(token: string, id: string, updatedAt: string) {
+    return request<void>(`/api/catalog-customers/${id}`, { method: 'DELETE', body: JSON.stringify({ updatedAt }) }, token);
+  },
   catalogLoyaltySettings(token: string) {
     return request<CatalogLoyaltySettings>('/api/catalog-customers/loyalty', { cache: 'no-store' }, token);
   },

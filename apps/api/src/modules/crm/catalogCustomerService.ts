@@ -4,7 +4,7 @@ import { env } from '../../lib/env.js';
 import { HttpError } from '../../lib/httpError.js';
 import { pool } from '../../db/client.js';
 import { getSupabaseUrl } from '../platform/supabaseAdmin.js';
-import { getCatalogLoyaltySettings, previewCatalogLoyalty, recentCatalogOrders } from './catalogLoyaltyService.js';
+import { recentCatalogOrders } from './catalogLoyaltyService.js';
 
 const sharedCatalogUrl = 'https://gxvxgpwdgkeskttasrfz.supabase.co';
 
@@ -56,7 +56,7 @@ export async function updateCatalogCustomer(id: string, input: CatalogCustomerUp
   }
   const { data, error } = await client.from('catalog_customers').update({
     price_tier: input.priceTier, customer_code: code, updated_by: actorId,
-    ...(input.pricingMode ? { pricing_mode: input.pricingMode } : input.priceTier < 5 ? { pricing_mode: 'manual' } : {}),
+    price_column: input.priceColumn ?? null, pricing_mode: 'manual',
     ...(!code || input.confirmContact ? { crm_customer_id: crmId } : {}),
     ...(input.confirmContact ? { contact_confirmed_at: new Date().toISOString() } : {}),
   }).eq('id', id).eq('updated_at', input.updatedAt).select('*').maybeSingle();
@@ -66,6 +66,12 @@ export async function updateCatalogCustomer(id: string, input: CatalogCustomerUp
   if (error) throw new HttpError(502, 'Não foi possível salvar a tabela do cliente.');
   if (!data) throw new HttpError(409, 'Este cadastro foi alterado por outra pessoa. Atualize a lista antes de salvar.');
   return (await withCustomerNames([data as CatalogCustomer]))[0]!;
+}
+
+export async function deleteCatalogCustomer(id: string, updatedAt: string): Promise<void> {
+  const { data, error } = await catalogClient().rpc('delete_catalog_login', { account_id: id, expected_version: updatedAt });
+  if (error) throw new HttpError(502, 'Não foi possível excluir o cadastro do catálogo.');
+  if (!data) throw new HttpError(409, 'O cadastro mudou ou já foi excluído. Atualize a lista.');
 }
 
 export async function findCatalogCustomerMatches(search: string): Promise<CatalogCustomerMatch[]> {
@@ -92,11 +98,11 @@ export async function findCatalogCustomerMatches(search: string): Promise<Catalo
 type CatalogClient = ReturnType<typeof catalogClient>;
 type CatalogAccountRecord = Pick<CatalogCustomer,
   'id' | 'full_name' | 'email' | 'phone' | 'price_tier' | 'customer_code' |
-  'crm_customer_id' | 'pricing_mode' | 'contact_confirmed_at' | 'updated_at'>;
+  'price_column' | 'crm_customer_id' | 'pricing_mode' | 'contact_confirmed_at' | 'updated_at'>;
 
 async function catalogAccountRecord(client: CatalogClient, id: string): Promise<CatalogAccountRecord> {
   const { data, error } = await client.from('catalog_customers')
-    .select('id,full_name,email,phone,price_tier,customer_code,crm_customer_id,pricing_mode,contact_confirmed_at,updated_at')
+    .select('id,full_name,email,phone,price_tier,price_column,customer_code,crm_customer_id,pricing_mode,contact_confirmed_at,updated_at')
     .eq('id', id).maybeSingle();
   if (error) throw new HttpError(503, 'Não foi possível consultar a conta do catálogo.');
   if (!data) throw new HttpError(401, 'Entre na sua conta novamente.');
@@ -119,23 +125,12 @@ function confirmedBinding(account: CatalogAccountRecord) {
 }
 
 export async function getCatalogAccountProfile(token: string) {
-  const { client, account } = await authenticatedCatalogAccount(token);
+  const { account } = await authenticatedCatalogAccount(token);
   const binding = confirmedBinding(account);
-  const manual = account.pricing_mode === 'manual' || (!account.pricing_mode && account.price_tier < 5);
-  let priceTier: CatalogCustomer['price_tier'] = manual ? account.price_tier : 5;
-  if (!manual && binding) {
-    const rules = await getCatalogLoyaltySettings();
-    if (rules.enabled) {
-      const preview = await previewCatalogLoyalty(binding, rules);
-      const current = await catalogAccountRecord(client, account.id);
-      if (current.updated_at !== account.updated_at) throw new HttpError(409, 'Sua condição mudou. Atualize a conta.');
-      priceTier = preview.priceTier;
-    }
-  }
   return {
     id: account.id, full_name: account.full_name, email: account.email, phone: account.phone,
-    customer_code: account.customer_code, price_tier: priceTier,
-    pricing_source: manual ? 'manual' : priceTier < 5 ? 'loyalty' : 'default',
+    customer_code: account.customer_code, price_tier: account.price_tier, price_column: account.price_column ?? null,
+    pricing_source: account.pricing_mode === 'manual' || account.price_column || account.price_tier !== 5 ? 'manual' : 'default',
     orders_available: Boolean(binding),
     account_version: account.updated_at,
   };

@@ -59,7 +59,7 @@
 .catalog-pricing-mode { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .catalog-pricing-mode button { border: 1px solid #dce5f3; padding: 8px 11px; border-radius: 9px; background: transparent; color: var(--text); cursor: pointer; }
 .catalog-pricing-mode button[aria-pressed="true"] { background: #eff5ff; color: #1746ad; border-color: #2763dc; font-weight: 650; }
-.catalog-drawer { position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; border: 0; width: min(100%, 490px); max-width: 100%; height: 100dvh; max-height: 100dvh; background: var(--panel, #fff); color: var(--text, #1a1e26); box-shadow: -12px 0 70px #10244c30; }
+.catalog-drawer { position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; border: 0; width: min(100%, 540px); max-width: 100%; height: 100dvh; max-height: 100dvh; background: var(--panel, #fff); color: var(--text, #1a1e26); box-shadow: -12px 0 70px #10244c30; }
 .catalog-drawer::backdrop { background: #07193673; }
 .catalog-drawer-layout { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
 .catalog-drawer-header { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e0e8f3; padding: 22px; }
@@ -103,4 +103,44 @@
   .catalog-tabs { gap: 2px; }
   .catalog-tabs button { padding: 8px; }
   .catalog-drawer-header, .catalog-drawer-body, .catalog-drawer-footer { padding-inline: 14px; }
+}
+
+.catalog-list { border: 1px solid var(--catalog-stroke); border-radius: 20px; }
+.catalog-filters { background: #f5f8fc; border-radius: 13px; padding: 9px; margin-bottom: 20px; }
+.catalog-filters .catalog-search { background: #fff; }
+.catalog-column-head, .catalog-account { grid-template-columns: minmax(140px, 1.1fr) minmax(155px, 1.35fr) minmax(100px, .8fr) minmax(52px,.32fr) minmax(130px, auto); }
+.catalog-column-head { display: grid; gap: 14px; padding: 0 10px 10px; font-size: 12px; font-weight: 650; color: #52627b; }
+.catalog-column-head > :last-child { text-align: right; }
+.catalog-account { padding: 17px 10px; }
+.catalog-account-name strong { font-size: 15px; }
+.catalog-account small { margin-top: 3px; }
+.catalog-account-tier .catalog-pill { min-width: 40px; justify-content: center; }
+.catalog-actions, .catalog-delete-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.catalog-remove { width: 38px; height: 38px; display: grid; place-content: center; color: #73525a; background: #fff; border: 1px solid #e0e5ed; border-radius: 9px; cursor: pointer; }
+.catalog-remove:hover, .catalog-remove:focus-visible { color: #a12430; background: #fff1f1; }
+.catalog-delete-dialog { width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 26px; border-radius: 18px; border: 1px solid #dee5ef; color: #192a41; box-shadow: 0 18px 72px #152c4929; }
+.catalog-delete-dialog::backdrop { background: #14253d70; }
+.catalog-delete-dialog h2 { font-size: 22px; margin: 16px 0 8px; }
+.catalog-delete-dialog p { margin: 0 0 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.catalog-delete-icon { width: 46px; height: 46px; display: grid; place-content: center; background: #fff0f0; border-radius: 13px; color: #b22d3b; }
+.catalog-delete-contact { color: #58677b; font-size: 13px; }
+.catalog-delete-actions { border-top: 1px solid #e3e8f0; padding-top: 16px; margin-top: 20px; }
+.catalog-confirm-delete { border: 0; border-radius: 9px; padding: 10px 14px; background: #a32635; color: white; font: inherit; font-weight: 650; cursor: pointer; }
+.catalog-tier-option small { color: #51647b; font-family: ui-monospace, monospace; }
+.catalog-matches { border: 1px solid #dce5f3; border-radius: 10px; max-height: 190px; }
+.catalog-matches li:last-child button { border-bottom: 0; }
+@media (max-width: 960px) {
+  .catalog-column-head { display: none; }
+  .catalog-accounts { display: grid; gap: 12px; }
+  .catalog-account { border: 1px solid var(--catalog-stroke); border-radius: 14px; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 15px; }
+  .catalog-account-name { grid-column: 1; grid-row: 1; }
+  .catalog-account-tier { grid-column: 2; grid-row: 1; justify-self: end; }
+  .catalog-account-tier .catalog-pill::before { content: 'Tabela '; }
+  .catalog-contact { grid-column: 1 / -1; grid-row: 2; }
+  .catalog-account-link { grid-column: 1; grid-row: 3; }
+  .catalog-actions { grid-column: 2; grid-row: 3; }
+}
+@media (max-width: 380px) {
+  .catalog-tier-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .catalog-actions { grid-column: 1 / -1; grid-row: 4; justify-content: flex-start; }
 }
