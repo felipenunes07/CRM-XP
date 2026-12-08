@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
+import type { CatalogCampaignTable } from '@olist-crm/shared';
 import { HttpError } from '../../lib/httpError.js';
 
-export type CouponBenefit = { benefit_type: 'fixed' | 'percent' | 'table'; benefit_value: string };
 export type CouponLine = { sku: string; quantity: number };
 export type CouponCatalog = 'telas' | 'baterias';
 
@@ -29,7 +29,7 @@ export async function loadCouponSheet(catalog: CouponCatalog) {
   }
 }
 
-export function priceCoupon(csv: string, items: CouponLine[], tier: string, benefit: CouponBenefit) {
+export function priceCoupon(csv: string, items: CouponLine[], tier: string, campaignColumn: CatalogCampaignTable) {
   const workbook = XLSX.read(csv, { type: 'string', raw: true, FS: ',' });
   const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[workbook.SheetNames[0]!]!, { header: 1, defval: '', raw: false });
   const headers = (rows.shift() ?? []).map(normalize);
@@ -45,7 +45,8 @@ export function priceCoupon(csv: string, items: CouponLine[], tier: string, bene
   const tierColumn = (value: string) => value === '5' ? base : headers.findIndex(h =>
     [value, 'mais' + value].includes(h.replace(/\s+/g,'')));
   const regularColumn = tierColumn(tier);
-  const offerColumn = benefit.benefit_type === 'table' ? tierColumn(benefit.benefit_value) : -1;
+  const offerColumn = tierColumn(campaignColumn);
+  if (offerColumn < 0) throw new HttpError(422, 'A tabela deste cupom não está disponível neste catálogo.');
   const bySku = new Map<string, string[]>();
   for (const row of rows) {
     const sku = row[skuIndex]?.trim();
@@ -53,7 +54,7 @@ export function priceCoupon(csv: string, items: CouponLine[], tier: string, bene
         ['', 's', 'ultimas unidades'].includes(normalize(row[active] ?? ''))) bySku.set(sku, row);
   }
   const unitPrices = new Map<string, { cents: number; promotional: boolean }>();
-  let eligible = 0, subtotalCents = 0, tableSavings = 0;
+  let subtotalCents = 0, discountCents = 0;
   for (const { sku, quantity } of items) {
     const row = bySku.get(sku);
     if (!row) throw new HttpError(409, 'Uma peça saiu do catálogo. Atualize o orçamento.');
@@ -67,17 +68,12 @@ export function priceCoupon(csv: string, items: CouponLine[], tier: string, bene
     const regular = cents(row[regularColumn]) || cents(row[base]);
     unitPrices.set(sku, { cents: promotion || regular, promotional: promotion > 0 });
     if (promotion) { subtotalCents += promotion * quantity; continue; }
-    const offer = cents(row[offerColumn]) || cents(row[base]);
-    eligible += regular * quantity;
+    const offer = cents(row[offerColumn]) || regular;
     subtotalCents += regular * quantity;
-    tableSavings += Math.max(0, regular - offer) * quantity;
+    discountCents += Math.max(0, regular - offer) * quantity;
   }
-  const value = cents(benefit.benefit_value);
-  if (!Number.isSafeInteger(subtotalCents) || subtotalCents > 1_000_000_000_000 ||
-      (benefit.benefit_type === 'percent' && (value <= 0 || value > 10000)) ||
-      (benefit.benefit_type === 'fixed' && value <= 0)) throw new HttpError(422, 'Confira o benefício e os valores do orçamento.');
-  const discountCents = benefit.benefit_type === 'fixed' ? Math.min(value, eligible) :
-    benefit.benefit_type === 'percent' ? Number((BigInt(eligible) * BigInt(value) + 5000n) / 10000n) : tableSavings;
+  if (!Number.isSafeInteger(subtotalCents) || subtotalCents > 1_000_000_000_000)
+    throw new HttpError(422, 'Confira as quantidades e os valores do orçamento.');
   if (!discountCents) throw new HttpError(422, 'Este cupom não gera desconto nos itens deste orçamento. As promoções mantêm o preço da planilha.');
   return { subtotalCents, discountCents, totalCents: subtotalCents - discountCents, unitPrices };
 }

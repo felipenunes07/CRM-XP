@@ -238,15 +238,21 @@ export function AppShell() {
   const { language, setLanguage, tx } = useUiLanguage();
   const location = useLocation();
   const isLifecycleCockpit = location.pathname === "/automacao-carteira";
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
-    window.localStorage.getItem("xpcrm-sidebar-collapsed") === "true"
-  );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return globalThis.window?.localStorage.getItem("xpcrm-sidebar-collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
   const toggleSidebar = () => {
-    setSidebarCollapsed((current) => {
-      const next = !current;
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    try {
       window.localStorage.setItem("xpcrm-sidebar-collapsed", String(next));
-      return next;
-    });
+    } catch {
+      // A preferência continua válida nesta página quando o navegador bloqueia o armazenamento.
+    }
   };
   const userInitials = user?.name
     ?.split(" ")

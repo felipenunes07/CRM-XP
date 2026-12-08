@@ -46,3 +46,29 @@ export const catalogCampaignSchema = `
   ALTER TABLE catalog_coupon_uses ENABLE ROW LEVEL SECURITY;
   INSERT INTO catalog_campaigns(name,code) VALUES ('Live da Lili','LIVE-LILI');
 `;
+
+export const catalogCampaignTablesMigration = `
+  UPDATE catalog_campaigns SET status='draft', benefit_type=NULL, benefit_value=NULL, revision=revision+1
+    WHERE benefit_type IN ('percent','fixed') OR (benefit_type='table' AND benefit_value IS NULL) OR (benefit_value IS NOT NULL AND
+      (benefit_type IS DISTINCT FROM 'table' OR benefit_value NOT IN ('4','3','2','1','0','-1','-2','3%','5%')));
+  ALTER TABLE catalog_campaigns ADD CONSTRAINT catalog_campaign_sheet_table_only CHECK (
+    (benefit_type IS NULL AND benefit_value IS NULL) OR
+    (benefit_type IS NOT NULL AND benefit_type='table' AND benefit_value IS NOT NULL AND
+      benefit_value IN ('4','3','2','1','0','-1','-2','3%','5%')));
+  CREATE TABLE catalog_coupon_selections (
+    account_id uuid PRIMARY KEY,
+    campaign_id uuid NOT NULL REFERENCES catalog_campaigns(id)
+  );
+  CREATE TABLE catalog_coupon_claims (
+    campaign_id uuid NOT NULL REFERENCES catalog_campaigns(id),
+    account_id uuid NOT NULL,
+    full_name text NOT NULL,
+    email text,
+    phone text,
+    claimed_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (campaign_id, account_id)
+  );
+  CREATE INDEX catalog_coupon_claims_date ON catalog_coupon_claims(campaign_id, claimed_at DESC, account_id);
+  ALTER TABLE catalog_coupon_selections ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE catalog_coupon_claims ENABLE ROW LEVEL SECURITY;
+`;

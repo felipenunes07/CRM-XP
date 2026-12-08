@@ -1,4 +1,4 @@
-import { catalogCampaignSchema } from "./catalogCampaignSchema.js";
+import { catalogCampaignSchema, catalogCampaignTablesMigration } from "./catalogCampaignSchema.js";
 import {returnLegacyMigrationReview} from './returnLegacyMigrationReview.js';
 import {returnFinanceProjectionMigration} from './returnFinanceProjectionMigration.js';
 import { supplierPriceSchema } from "./supplierPriceSchema.js";
@@ -4950,4 +4950,5 @@ export const migrations = [
   INSERT INTO catalog_loyalty_settings (singleton) VALUES (true) ON CONFLICT DO NOTHING;
   `,
   catalogCampaignSchema,
+  catalogCampaignTablesMigration,
 ];

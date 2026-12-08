@@ -1,14 +1,18 @@
 import { Router, type RequestHandler } from 'express';
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
+import type { CatalogCampaignTable } from '@olist-crm/shared';
 import { pool } from '../../db/client.js';
 import { HttpError } from '../../lib/httpError.js';
 import { env } from '../../lib/env.js';
 import { authenticatedCatalogAccount } from './catalogCustomerService.js';
-import { loadCouponSheet, priceCoupon, type CouponBenefit } from './catalogCouponPricing.js';
+import { loadCouponSheet, priceCoupon } from './catalogCouponPricing.js';
+import { usableCampaignSql, selectCatalogCoupon, clearCatalogCoupon } from './catalogCouponSelection.js';
 
+const couponCode = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{2,39}$/);
+const selectionBody = z.object({code: couponCode}).strict();
 const couponCart = z.object({
-  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{2,39}$/),
+  code: couponCode,
   catalog: z.enum(['telas','baterias']),
   items: z.array(z.object({ sku: z.string().trim().min(1).max(150), quantity: z.number().int().min(1).max(100000) }).strict())
     .min(1).max(1000).refine(items => new Set(items.map(item => item.sku)).size === items.length, 'SKU duplicado.'),
@@ -19,23 +23,22 @@ const couponUse = couponCart.extend({
 }).strict();
 type Cart = z.infer<typeof couponCart>;
 type Use = z.infer<typeof couponUse>;
-type Campaign = CouponBenefit & { id: string; name: string; code: string; revision: number };
+type Campaign = { id: string; name: string; code: string; revision: number; benefit_value: CatalogCampaignTable };
 type Auth = Awaited<ReturnType<typeof authenticatedCatalogAccount>>;
-const usable = "status='active' AND starts_at <= now() AND ends_at > now()";
 
 async function available({account}: Auth) {
-  const { rows } = await pool.query(`SELECT code,name,ends_at AS "endsAt" FROM catalog_campaigns
-    WHERE ${usable} AND signup_starts_at <= $1::timestamptz AND signup_ends_at > $1::timestamptz
+  const { rows } = await pool.query(`SELECT code,name,ends_at AS "endsAt" FROM catalog_campaigns c
+    WHERE ${usableCampaignSql} AND signup_starts_at <= $1::timestamptz AND signup_ends_at > $1::timestamptz
     ORDER BY ends_at,name,code`, [account.created_at]);
-  return { coupons: rows };
+  return { coupons: rows, serverNow: new Date().toISOString() };
 }
 
 async function preview({ account }: Auth, cart: Cart) {
   const { rows: [campaign] } = await pool.query<Campaign>(
-    `SELECT id,name,code,revision,benefit_type,benefit_value FROM catalog_campaigns WHERE code=$1 AND ${usable}`, [cart.code]);
+    `SELECT id,name,code,revision,benefit_value FROM catalog_campaigns c WHERE code=$1 AND ${usableCampaignSql}`, [cart.code]);
   if (!campaign) throw new HttpError(422, 'Cupom indisponível ou fora da validade.');
   const csv = await loadCouponSheet(cart.catalog);
-  const {unitPrices, ...price} = priceCoupon(csv, cart.items, String(account.price_column ?? account.price_tier), campaign);
+  const {unitPrices, ...price} = priceCoupon(csv, cart.items, String(account.price_column ?? account.price_tier), campaign.benefit_value);
   const basket = cart.items.map(({sku,quantity}) => [sku,quantity] as const).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
   const quoteProof = createHmac('sha256', env.JWT_SECRET).update(JSON.stringify([
     'catalog-coupon-quote-v1', account.id, campaign.id, campaign.revision, cart.catalog, basket, price.subtotalCents, price.discountCents,
@@ -72,7 +75,8 @@ async function recordUse(auth: Auth, input: Use) {
   // O bloqueio sincroniza o registro com uma edição/pausa da campanha durante a leitura da planilha.
   const { rows: [use] } = await pool.query<{id: string}>(`
     WITH active_campaign AS (
-      SELECT id FROM catalog_campaigns WHERE id=$1 AND revision=$2 AND ${usable} FOR SHARE
+      SELECT c.id FROM catalog_campaigns c JOIN catalog_coupon_selections s ON c.id=s.campaign_id
+      WHERE c.id=$1 AND c.revision=$2 AND s.account_id=$3 AND ${usableCampaignSql} FOR SHARE OF c,s
     )
     INSERT INTO catalog_coupon_uses AS u
       (campaign_id, account_id, full_name, email, phone, customer_code, crm_customer_id,
@@ -101,5 +105,7 @@ function handle(action: (auth: Auth, body: unknown) => Promise<unknown>): Reques
 }
 export const catalogCouponRoutes = Router();
 catalogCouponRoutes.get('/available', handle(available));
+catalogCouponRoutes.post('/select', handle((auth, body) => selectCatalogCoupon(auth.account, selectionBody.parse(body).code)));
+catalogCouponRoutes.post('/clear', handle((auth, body) => clearCatalogCoupon(auth.account.id, selectionBody.parse(body).code)));
 catalogCouponRoutes.post('/preview', handle(async (auth, body) => (await preview(auth, couponCart.parse(body))).receipt));
 catalogCouponRoutes.post('/use', handle((auth, body) => recordUse(auth, couponUse.parse(body))));

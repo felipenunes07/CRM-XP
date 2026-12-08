@@ -92,11 +92,29 @@ describe('cadastros do catálogo: autenticação, autorização e validação', 
   it('impede ativação de rascunhos sem benefício e com validade encerrada', async () => {
     const path = `/api/catalog-customers/campaigns/${id}/activate`;
     for (const config of [{ benefitType: null, benefitValue: null, startsAt: null, endsAt: null },
-      { benefitType: 'percent', benefitValue: '5', startsAt: '2020-01-01T00:00:00Z', endsAt: '2020-02-01T00:00:00Z' }]) {
+      { benefitType: 'table', benefitValue: '3%', startsAt: '2020-01-01T00:00:00Z', endsAt: '2020-02-01T00:00:00Z' }]) {
       mocks.query.mockClear().mockResolvedValue({ rows: [{ id, status: 'draft', revision: 0, ...config }] });
       expect((await request(app()).post(path).auth('token', { type: 'bearer' }).send({ revision: 0 })).status).toBe(400);
       expect(mocks.query).toHaveBeenCalledTimes(1);
     }
+  });
+  it('aceita apenas rascunho sem tabela ou uma das nove colunas diferenciadas', async () => {
+    const path = '/api/catalog-customers/campaigns';
+    const browser = request(app());
+    const base = { name: 'Campanha de teste', code: 'TESTE' };
+    for (const value of [null, '0', '1', '2', '3', '4', '-1', '-2', '3%', '5%']) {
+      mocks.query.mockResolvedValue({rows: [{id}]});
+      const fields = { benefitType: value ? 'table' : null, benefitValue: value };
+      expect((await browser.post(path).auth('token', { type: 'bearer' }).send({ ...base, ...fields })).status).toBe(201);
+      expect(mocks.query.mock.lastCall?.[1].slice(2,4)).toEqual([fields.benefitType,value]);
+    }
+    mocks.query.mockClear();
+    for (const [benefitType, benefitValue] of [['fixed','25'],['percent','20'],['table','20%'],['table','5'],['table',null],[null,'3%']]) {
+      const input = { ...base, benefitType, benefitValue };
+      expect((await browser.post(path).auth('token', { type: 'bearer' }).send(input)).status).toBe(400);
+      expect((await browser.patch(`${path}/${id}`).auth('token', { type: 'bearer' }).send({ ...input, revision: 0 })).status).toBe(400);
+    }
+    expect(mocks.query).not.toHaveBeenCalled();
   });
   it('salva cada coluna especial e rejeita combinações ambíguas', async () => {
     for (const priceColumn of ['0', '-1', '-2', '3%', '5%']) {

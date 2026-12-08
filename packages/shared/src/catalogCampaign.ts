@@ -1,9 +1,10 @@
-export type CatalogCampaignBenefit = 'fixed' | 'percent' | 'table';
+export const catalogCampaignTables = ['0', '1', '2', '3', '4', '-1', '-2', '3%', '5%'] as const;
+export type CatalogCampaignTable = typeof catalogCampaignTables[number];
 export interface CatalogCampaignDraft {
   name: string;
   code: string;
-  benefitType: CatalogCampaignBenefit | null;
-  benefitValue: string | null;
+  benefitType: 'table' | null;
+  benefitValue: CatalogCampaignTable | null;
   startsAt: string | null;
   endsAt: string | null;
   signupStartsAt: string | null;
@@ -31,9 +32,15 @@ export interface CatalogCampaignUse {
 export interface CatalogCampaignReport {
   items: CatalogCampaignUse[];
   total: number;
+  claimedAccounts: number;
   users: number;
   buyers: number;
   page: number;
+  pageSize: number;
+}
+export interface CatalogCampaignClaims {
+  items: { accountId: string; fullName: string; email: string | null; phone: string | null; claimedAt: string }[];
+  total: number;
   pageSize: number;
 }
 export interface CatalogCampaignOrder { number: string; date: string; totalCents: number; }

@@ -1,5 +1,5 @@
 import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerPage, CatalogCustomerUpdate, CatalogLoyaltyPreview, CatalogLoyaltyRules, CatalogLoyaltySettings } from "@olist-crm/shared";
-import type { CatalogCampaign, CatalogCampaignDraft, CatalogCampaignOrder, CatalogCampaignReport, CatalogCampaignSignups } from '@olist-crm/shared';
+import type { CatalogCampaign, CatalogCampaignClaims, CatalogCampaignDraft, CatalogCampaignOrder, CatalogCampaignReport, CatalogCampaignSignups } from '@olist-crm/shared';
 import type {
   ReturnCatalogProduct,ReturnExecutionInputMap,ReturnBatchInput,ReturnFactoryAvailable,ReturnFactoryBatch,ReturnFactoryBatchList,
   AutomationActivityQuery, AutomationActivityResponse,
@@ -556,6 +556,9 @@ export const api = {
   },
   catalogCampaignSignups(token: string, id: string, page: number) {
     return request<CatalogCampaignSignups>(`/api/catalog-customers/campaigns/${id}/signups?page=${page}`, { cache: 'no-store' }, token);
+  },
+  catalogCampaignClaims(token: string, id: string, page: number) {
+    return request<CatalogCampaignClaims>(`/api/catalog-customers/campaigns/${id}/claims?page=${page}`, { cache: 'no-store' }, token);
   },
   catalogCampaignOrders(token: string, id: string, useId: string, search: string) {
     return request<{items: CatalogCampaignOrder[]; customerCode: string}>(`/api/catalog-customers/campaigns/${id}/uses/${useId}/orders?${new URLSearchParams({search})}`, { cache: 'no-store' }, token);

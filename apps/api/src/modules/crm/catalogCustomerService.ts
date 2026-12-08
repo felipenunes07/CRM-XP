@@ -5,6 +5,7 @@ import { HttpError } from '../../lib/httpError.js';
 import { pool } from '../../db/client.js';
 import { getSupabaseUrl } from '../platform/supabaseAdmin.js';
 import { recentCatalogOrders } from './catalogLoyaltyService.js';
+import { activeCatalogCoupon } from './catalogCouponSelection.js';
 
 const sharedCatalogUrl = 'https://gxvxgpwdgkeskttasrfz.supabase.co';
 
@@ -146,12 +147,15 @@ export async function catalogCampaignSignups(start: Date, end: Date, page: numbe
 export async function getCatalogAccountProfile(token: string) {
   const { account } = await authenticatedCatalogAccount(token);
   const binding = confirmedBinding(account);
+  const activeCoupon = await activeCatalogCoupon(account.id);
   return {
     id: account.id, full_name: account.full_name, email: account.email, phone: account.phone,
     customer_code: account.customer_code, price_tier: account.price_tier, price_column: account.price_column ?? null,
     pricing_source: account.pricing_mode === 'manual' || account.price_column || account.price_tier !== 5 ? 'manual' : 'default',
     orders_available: Boolean(binding),
     account_version: account.updated_at,
+    active_coupon: activeCoupon,
+    server_now: new Date().toISOString(),
   };
 }
 

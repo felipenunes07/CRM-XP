@@ -123,20 +123,22 @@ describe('integração de cadastros entre catálogo e CRM', () => {
   it('mantém +5 manual com vínculo confirmado sem consultar faturamento', async () => {
     mocks.result.data = { id: 'catalog-a', crm_customer_id: 'crm-a', customer_code: 'CL100',
       contact_confirmed_at: 'proof', price_tier: 5, pricing_mode: 'manual' };
+    mocks.query.mockResolvedValueOnce({ rows: [] });
     await expect(getCatalogAccountProfile('catalog-token')).resolves.toMatchObject({
       price_tier: 5, pricing_source: 'manual', orders_available: true,
     });
-    expect(mocks.query).not.toHaveBeenCalled();
+    expect(mocks.query).toHaveBeenCalledTimes(1);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining('catalog_coupon_selections'), ['catalog-a']);
   });
   it('ignora as regras de faturamento e preserva o perfil privado', async () => {
     mocks.result.data = { id: 'catalog-a', crm_customer_id: 'crm-a', customer_code: 'CL100',
       contact_confirmed_at: 'proof', updated_at: 'same', pricing_mode: null, price_tier: 5 };
-    mocks.query.mockResolvedValueOnce({ rows: [{ revision: 0, rules: { enabled: true, periodDays: null,
-      thresholds: [{ tier: 4, minimumCents: 5000 }] } }] })
-      .mockResolvedValueOnce({ rows: [{ qualifying_cents: '5000', qualifying_orders: 2 }] });
+    const coupon = { code: 'LIVE',name:'Live',column:'4',endsAt:'2027-01-01T00:00:00Z' };
+    mocks.query.mockResolvedValueOnce({ rows: [coupon] });
     const profile = await getCatalogAccountProfile('catalog-token');
-    expect(profile).toMatchObject({ price_tier: 5, pricing_source: 'default' });
-    expect(mocks.query).not.toHaveBeenCalled();
+    expect(profile).toMatchObject({ price_tier: 5, pricing_source: 'default', active_coupon: coupon });
+    expect(mocks.query).toHaveBeenCalledTimes(1);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining('catalog_coupon_selections'), ['catalog-a']);
     expect(profile).not.toHaveProperty('crm_customer_id');
     expect(profile).not.toHaveProperty('qualifying_cents');
   });
