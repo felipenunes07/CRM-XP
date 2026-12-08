@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
-import type { CatalogCampaign, CatalogCampaignReport } from '@olist-crm/shared';
+import { catalogCampaignTables, type CatalogCampaign, type CatalogCampaignReport } from '@olist-crm/shared';
 import { pool } from '../../db/client.js';
 import { HttpError } from '../../lib/httpError.js';
 import { requirePermission, requireRole } from '../platform/authMiddleware.js';
@@ -15,8 +15,8 @@ const date = z.string().datetime({ offset: true }).nullish().transform(value => 
 const draft = z.object({
   name: z.string().trim().min(1).max(100),
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{2,39}$/, 'Use de 3 a 40 letras, números, hífens ou sublinhados.'),
-  benefitType: z.enum(['fixed', 'percent', 'table']).nullable().default(null),
-  benefitValue: z.string().trim().min(1).max(16).nullable().default(null),
+  benefitType: z.literal('table').nullable().default(null),
+  benefitValue: z.enum(catalogCampaignTables).nullable().default(null),
   startsAt: date, endsAt: date, signupStartsAt: date, signupEndsAt: date,
 });
 const columns = `id,name,code,status,benefit_type AS "benefitType",benefit_value AS "benefitValue",
@@ -28,13 +28,10 @@ const wrap = (fn: RequestHandler): RequestHandler => async (req, res, next) => {
 };
 function validateDraft(input: z.infer<typeof draft>, activating: boolean) {
   const { benefitType: kind, benefitValue: value, startsAt, endsAt, signupStartsAt, signupEndsAt } = input;
-  if (activating && (!kind || !value || !startsAt || !endsAt))
-    throw new HttpError(400, 'Escolha o benefício, o valor e a validade antes de ativar.');
-  if (value) {
-    const valid = kind === 'table' ? ['5','4','3','2','1','0','-1','-2','3%','5%'].includes(value) :
-      !!kind && /^\d{1,7}(\.\d{1,2})?$/.test(value) && Number(value) > 0 && (kind !== 'percent' || Number(value) <= 100);
-    if (!valid) throw new HttpError(400, 'Confira o valor do benefício selecionado.');
-  }
+  if ((kind !== null || value !== null) && (kind !== 'table' || !value || !catalogCampaignTables.includes(value)))
+    throw new HttpError(400, 'Selecione uma das tabelas disponíveis para o cupom.');
+  if (activating && (!value || !startsAt || !endsAt))
+    throw new HttpError(400, 'Escolha a tabela e a validade antes de ativar.');
   if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt))
     throw new HttpError(400, 'A validade deve terminar depois do início.');
   if (activating && endsAt && Date.parse(endsAt) <= Date.now())
@@ -87,6 +84,18 @@ for (const action of ['activate','pause'] as const) {
 }
 
 const attributedOrder = catalogOrdersForBindingSql('u.order_customer_id', 'u.order_customer_code', 'u.order_number');
+catalogCampaignAdminRoutes.get('/:id/claims', wrap(async (req, res) => {
+  const id = uuid.parse(req.params.id);
+  const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
+  const pageSize = 40;
+  const { rows: [result] } = await pool.query(`WITH claims AS (
+    SELECT account_id AS "accountId",full_name AS "fullName",email,phone,claimed_at AS "claimedAt"
+    FROM catalog_coupon_claims WHERE campaign_id=$1
+  ) SELECT COUNT(*)::int AS total, COALESCE((SELECT jsonb_agg(p ORDER BY p."claimedAt" DESC,p."accountId")
+    FROM (SELECT * FROM claims ORDER BY "claimedAt" DESC,"accountId" LIMIT $2 OFFSET $3) p),'[]'::jsonb) AS items FROM claims`,
+    [id, pageSize, (page - 1) * pageSize]);
+  res.json({ ...result, pageSize });
+}));
 catalogCampaignAdminRoutes.get('/:id/signups', wrap(async (req, res) => {
   const id = uuid.parse(req.params.id);
   const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
@@ -107,6 +116,7 @@ catalogCampaignAdminRoutes.get('/:id/uses', wrap(async (req, res) => {
       AND sale.total_amount > 0 AND sale.order_date >= (u.used_at AT TIME ZONE 'America/Sao_Paulo')::date
     WHERE u.campaign_id=$1
   ) SELECT COUNT(*)::int AS total, COUNT(DISTINCT account_id)::int AS users,
+    (SELECT COUNT(*)::int FROM catalog_coupon_claims WHERE campaign_id=$1) AS "claimedAccounts",
     COUNT(DISTINCT account_id) FILTER (WHERE "saleCents" > 0)::int AS buyers,
     COALESCE((SELECT jsonb_agg(to_jsonb(p) - 'account_id' ORDER BY p."usedAt" DESC,p.id) FROM
       (SELECT * FROM outcomes ORDER BY "usedAt" DESC,id LIMIT $2 OFFSET $3) p),'[]'::jsonb) AS items FROM outcomes`,

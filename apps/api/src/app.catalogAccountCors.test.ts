@@ -17,7 +17,7 @@ describe("catalog account origins through the full API", () => {
     expect(response.headers["cache-control"]).toContain("no-store");
   });
 
-  it.each(["preview", "use"])("permite POST autenticado do catálogo em cupons/%s", async action => {
+  it.each(["preview", "use", "select", "clear"])("permite POST autenticado do catálogo em cupons/%s", async action => {
     const path = "/api/catalog-account/coupons/" + action;
     const preflight = await request(app).options(path).set("Origin", catalogOrigin)
       .set("Access-Control-Request-Method", "POST").set("Access-Control-Request-Headers", "authorization,content-type");

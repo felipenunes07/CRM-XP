@@ -38,6 +38,7 @@
 .campaign-match { display: grid; gap: 10px; max-width: 620px; margin-top: 14px; background: #f5f8fc; border-radius: 12px; padding: 15px; }
 .campaign-match p { margin: 0; }
 .campaign-signups { margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--catalog-stroke); }
+.campaign-claims { margin-bottom: 18px; }
 @media(max-width: 980px) {
   .campaign-use { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .campaign-use > button { justify-self: start; }

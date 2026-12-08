@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, CalendarDays, ChevronLeft, Copy, Link2, Pencil, Plus, Ticket } from 'lucide-react';
-import type { CatalogCampaign, CatalogCampaignDraft, CatalogCampaignUse } from '@olist-crm/shared';
+import { catalogCampaignTables, type CatalogCampaign, type CatalogCampaignDraft, type CatalogCampaignUse } from '@olist-crm/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
@@ -9,13 +9,10 @@ import './catalogCampaigns.css';
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-const prices = ['5','4','3','2','1','0','-1','-2','3%','5%'];
-function tableName(value: string) { return value.endsWith('%') ? '−' + value : Number(value) > 0 ? '+' + value : value; }
+function tableName(value: string) { return value.endsWith('%') ? '−' + value : Number(value) > 0 ? '+' + value : value.replace('-', '−'); }
 function benefit(c: CatalogCampaign) {
-  if (!c.benefitValue || !c.benefitType) return 'Benefício a definir';
-  if (c.benefitType === 'fixed') return money.format(Number(c.benefitValue)) + ' de desconto';
-  if (c.benefitType === 'table') return 'Tabela ' + tableName(c.benefitValue);
-  return c.benefitValue.replace('.', ',') + '% de desconto';
+  return c.benefitType === 'table' && c.benefitValue && catalogCampaignTables.includes(c.benefitValue)
+    ? 'Tabela ' + tableName(c.benefitValue) : 'Tabela a definir';
 }
 function statusLabel(c: CatalogCampaign) {
   if (c.status === 'draft') return 'Rascunho';
@@ -37,32 +34,29 @@ function CampaignForm({ campaign, token, onClose, onSaved }: {
   const [name,setName] = useState(campaign?.name ?? '');
   const [code,setCode] = useState(campaign?.code ?? '');
   const [customCode,setCustomCode] = useState(Boolean(campaign));
-  const [kind,setKind] = useState<CatalogCampaignDraft['benefitType']>(campaign?.benefitType ?? null);
-  const [value,setValue] = useState(campaign?.benefitValue ?? '');
+  const [table,setTable] = useState<CatalogCampaignDraft['benefitValue']>(campaign?.benefitType === 'table' ? campaign.benefitValue : null);
   const [starts,setStarts] = useState(dateInput(campaign?.startsAt)), [ends,setEnds] = useState(dateInput(campaign?.endsAt));
   const [signup,setSignup] = useState(Boolean(campaign?.signupStartsAt || campaign?.signupEndsAt));
   const [signupStarts,setSignupStarts] = useState(dateInput(campaign?.signupStartsAt)), [signupEnds,setSignupEnds] = useState(dateInput(campaign?.signupEndsAt));
   const save = useMutation({ mutationFn: (input: CatalogCampaignDraft) => api.saveCatalogCampaign(token,input,campaign), onSuccess: onSaved });
   function submit(e: FormEvent) {
     e.preventDefault();
-    save.mutate({ name, code, benefitType: kind, benefitValue: value.trim().replace(',', '.') || null,
+    save.mutate({ name, code, benefitType: table ? 'table' : null, benefitValue: table,
       startsAt: dateIso(starts), endsAt: dateIso(ends), signupStartsAt: signup ? dateIso(signupStarts) : null, signupEndsAt: signup ? dateIso(signupEnds) : null });
   }
   return <form className="panel catalog-list campaign-form" onSubmit={submit} aria-label="Configuração do rascunho">
-    <div><span className="campaign-status">Rascunho</span><h2>{campaign ? 'Editar campanha' : 'Nova campanha'}</h2><p>Escolha o benefício e a validade. Você pode salvar agora e ativar depois.</p></div>
+    <div><span className="campaign-status">Rascunho</span><h2>{campaign ? 'Editar campanha' : 'Nova campanha'}</h2><p>Escolha a tabela e a validade. Você pode salvar agora e ativar depois.</p></div>
     <div className="campaign-fields">
       <label>Nome da campanha<input required maxLength={100} value={name} onChange={e => {
         setName(e.target.value);
         if (!customCode) setCode(e.target.value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40));
       }} placeholder="Ex.: Live da Lili" /></label>
       <label>Código do cupom<input required minLength={3} maxLength={40} pattern="[A-Z0-9][A-Z0-9_\-]{2,39}" value={code} onChange={e => { setCustomCode(true); setCode(e.target.value.toUpperCase()); }} placeholder="Ex.: LIVE-LILI" /></label>
-      <label>Tipo de benefício<select value={kind ?? ''} onChange={e => { setKind(e.target.value as CatalogCampaignDraft['benefitType'] || null); setValue(''); }}>
-        <option value="">Definir depois</option><option value="fixed">Desconto em reais</option><option value="percent">Desconto percentual</option><option value="table">Tabela de preços</option>
+      <label>Tabela do cupom<select value={table ?? ''} onChange={e => setTable(catalogCampaignTables.find(p => p === e.target.value) ?? null)}>
+        <option value="">Definir depois</option>{catalogCampaignTables.map(p => <option key={p} value={p}>{tableName(p)}</option>)}
       </select></label>
-      {kind === 'table' ? <label>Tabela da campanha<select value={value} onChange={e => setValue(e.target.value)}><option value="">Selecione a tabela</option>{prices.map(p => <option key={p} value={p}>{tableName(p)}</option>)}</select></label> :
-        kind && <label>{kind === 'fixed' ? 'Desconto em reais' : 'Desconto percentual'}<input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder={kind === 'fixed' ? 'Ex.: 25,00' : 'Ex.: 5'} /></label>}
     </div>
-    <p className="campaign-note">Peças em promoção mantêm o preço da planilha.</p>
+    <p className="campaign-note">Quem usar o cupom terá acesso à tabela até o fim da validade. Depois, a conta volta à tabela habitual. Peças em promoção mantêm o preço da planilha.</p>
     <div className="campaign-fields">
       <label>Início da validade<input type="datetime-local" value={starts} onChange={e => setStarts(e.target.value)} /></label>
       <label>Fim da validade<input type="datetime-local" value={ends} onChange={e => setEnds(e.target.value)} /></label>
@@ -100,6 +94,8 @@ function Report({ campaign, token, canManage, onClose }: { campaign: CatalogCamp
   const [page,setPage] = useState(1), [entryId,setEntryId] = useState('');
   const report = useQuery({ queryKey: ['campaign-report',campaign.id,page], queryFn: () => api.catalogCampaignReport(token,campaign.id,page), refetchInterval: 30_000, retry: false });
   const data = report.data;
+  const [showClaims,setShowClaims] = useState(false), [claimPage,setClaimPage] = useState(1);
+  const claims = useQuery({ queryKey: ['campaign-claims',campaign.id,claimPage], queryFn: () => api.catalogCampaignClaims(token,campaign.id,claimPage), enabled: showClaims, refetchInterval: 30_000, retry: false });
   const [showSignups,setShowSignups] = useState(false), [signupPage,setSignupPage] = useState(1);
   const signups = useQuery({ queryKey: ['campaign-signups',campaign.id,signupPage], queryFn: () => api.catalogCampaignSignups(token,campaign.id,signupPage), enabled: showSignups, retry: false });
   return <section className="panel catalog-list campaign-report" aria-label="Resultados da campanha">
@@ -108,9 +104,18 @@ function Report({ campaign, token, canManage, onClose }: { campaign: CatalogCamp
     {report.isLoading && <p role="status">Carregando resultados…</p>}
     {report.error && <p role="alert" className="inline-error">{report.error.message}</p>}
     {data && <>
-      <div className="campaign-metrics"><div><strong>{data.users}</strong><span>Clientes que usaram</span></div><div><strong>{data.buyers}</strong><span>Clientes que compraram</span></div><div><strong>{data.total}</strong><span>Orçamentos com cupom</span></div></div>
-      <h3>Usos do cupom</h3>
-      {data.items.length === 0 && <p className="catalog-empty">Os clientes aparecem aqui quando aplicam o cupom a um orçamento.</p>}
+      <div className="campaign-metrics"><div><strong>{data.claimedAccounts}</strong><span>Clientes que ativaram o cupom</span></div><div><strong>{data.users}</strong><span>Clientes que fizeram orçamento com cupom</span></div><div><strong>{data.buyers}</strong><span>Clientes que compraram</span></div><div><strong>{data.total}</strong><span>Orçamentos com cupom</span></div></div>
+      <div className="campaign-claims">
+        <button type="button" className="secondary-button" aria-expanded={showClaims} onClick={() => setShowClaims(!showClaims)}>Quem ativou o cupom na conta</button>
+        {showClaims && <>
+          {claims.isLoading && <p role="status">Consultando ativações…</p>}{claims.error && <p role="alert" className="inline-error">{claims.error.message}</p>}
+          {claims.data?.total === 0 && <p>Nenhum cliente ativou este cupom.</p>}
+          {claims.data && <><ul className="campaign-results">{claims.data.items.map(s => <li key={s.accountId}><strong>{s.fullName}</strong> · {s.email || s.phone} · {date.format(new Date(s.claimedAt))}</li>)}</ul>
+            {claims.data.total > claims.data.pageSize && <div className="catalog-pagination"><button type="button" className="secondary-button" disabled={claimPage === 1} onClick={() => setClaimPage(claimPage-1)}>Anterior</button><span>Página {claimPage}</span><button type="button" className="secondary-button" disabled={claimPage*claims.data.pageSize>=claims.data.total} onClick={() => setClaimPage(claimPage+1)}>Próxima</button></div>}</>}
+        </>}
+      </div>
+      <h3>Orçamentos e compras</h3>
+      {data.items.length === 0 && <p className="catalog-empty">Os clientes aparecem aqui quando salvam um orçamento com o cupom.</p>}
       <ul className="campaign-results">{data.items.map(u => <li key={u.id}><div className="campaign-use">
         <div><strong>{u.fullName}</strong><small>{[u.customerCode,u.email || u.phone].filter(Boolean).join(' · ')}</small></div>
         <div>Orçamento #{u.quoteNumber}<small>{date.format(new Date(u.usedAt))}</small>

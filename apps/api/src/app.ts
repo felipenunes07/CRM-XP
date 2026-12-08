@@ -812,7 +812,7 @@ export function createApp() {
       const origin = request.get("Origin");
       const catalogRead = /^\/api\/catalog-account\/(profile|orders)\/?$/i.test(request.path);
       const couponRead = /^\/api\/catalog-account\/coupons\/available\/?$/i.test(request.path);
-      const couponWrite = /^\/api\/catalog-account\/coupons\/(preview|use)\/?$/i.test(request.path);
+      const couponWrite = /^\/api\/catalog-account\/coupons\/(preview|use|select|clear)\/?$/i.test(request.path);
       const allowed = catalogRead || couponRead || couponWrite ? isCatalogAccountOrigin(origin) : isAllowedCorsOrigin(origin);
       if (!allowed) {
         callback(new HttpError(403, "Origem não autorizada."));
