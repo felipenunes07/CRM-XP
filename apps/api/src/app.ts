@@ -1,5 +1,5 @@
 import { catalogCustomerRoutes } from "./modules/crm/catalogCustomerRoutes.js";
-import { catalogAccountRoutes } from "./modules/crm/catalogAccountRoutes.js";
+import { catalogAccountRoutes, isCatalogAccountOrigin } from "./modules/crm/catalogAccountRoutes.js";
 import cors from "cors";
 import express from "express";
 import { promises as fsPromises } from "node:fs";
@@ -808,16 +808,19 @@ export function createApp() {
   let lastPublicExecutiveRefreshAt = 0;
 
   app.use(
-    cors({
-      origin(origin, callback) {
-        if (isAllowedCorsOrigin(origin)) {
-          callback(null, true);
-          return;
-        }
-
-        callback(new Error(`Origin ${origin} not allowed by CORS`));
-      },
-      credentials: true,
+    cors<express.Request>((request, callback) => {
+      const origin = request.get("Origin");
+      const catalogRead = /^\/api\/catalog-account\/(profile|orders)\/?$/i.test(request.path);
+      const allowed = catalogRead ? isCatalogAccountOrigin(origin) : isAllowedCorsOrigin(origin);
+      if (!allowed) {
+        callback(new HttpError(403, "Origem não autorizada."));
+        return;
+      }
+      callback(null, {
+        origin: true,
+        credentials: true,
+        ...(catalogRead && { methods: ["GET", "HEAD"] }),
+      });
     }),
   );
   app.use(express.json({ limit: "100mb" }));

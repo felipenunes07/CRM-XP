@@ -2,6 +2,16 @@ import { Router } from 'express';
 import { HttpError } from '../../lib/httpError.js';
 import { getCatalogAccountOrders, getCatalogAccountProfile } from './catalogCustomerService.js';
 
+const catalogOrigins = new Set([
+  'https://www.xpfactory.com.br',
+  'https://xpfactory.com.br',
+  'https://orcamento-rapido-catalogo-xp.vercel.app',
+]);
+
+export function isCatalogAccountOrigin(origin?: string) {
+  return origin === undefined || catalogOrigins.has(origin);
+}
+
 export const catalogAccountRoutes = Router();
 catalogAccountRoutes.use((_request, response, next) => {
   response.set('Cache-Control', 'private, no-store');
@@ -11,8 +21,7 @@ catalogAccountRoutes.use((_request, response, next) => {
 function accountRead(reader: typeof getCatalogAccountProfile | typeof getCatalogAccountOrders) {
   const handler: import('express').RequestHandler = async (request, response, next) => {
     try {
-      const origin = request.get('Origin');
-      if (origin && !['https://www.xpfactory.com.br', 'https://xpfactory.com.br', 'https://orcamento-rapido-catalogo-xp.vercel.app'].includes(origin)) {
+      if (!isCatalogAccountOrigin(request.get('Origin'))) {
         throw new HttpError(403, 'Origem não autorizada para o catálogo.');
       }
       if (Object.keys(request.query).length) throw new HttpError(400, 'Parâmetros inválidos.');
