@@ -1446,16 +1446,16 @@ async function persistSnapshot(
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), TRUE)
         RETURNING
           id,
-          source_file_id,
-          source_file_path,
-          source_file_name,
-          source_file_size_bytes,
-          source_file_updated_at::text AS source_file_updated_at,
-          parser_version,
-          total_rows,
-          matched_rows,
-          unmatched_rows,
-          imported_at::text AS imported_at
+          source_file_id AS "sourceFileId",
+          source_file_path AS "sourceFilePath",
+          source_file_name AS "sourceFileName",
+          source_file_size_bytes AS "sourceFileSizeBytes",
+          source_file_updated_at::text AS "sourceFileUpdatedAt",
+          parser_version AS "parserVersion",
+          total_rows AS "totalRows",
+          matched_rows AS "matchedRows",
+          unmatched_rows AS "unmatchedRows",
+          imported_at::text AS "importedAt"
       `,
       [
         sourceFileId,
