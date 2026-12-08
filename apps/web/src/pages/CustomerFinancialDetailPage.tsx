@@ -442,7 +442,7 @@ export function CustomerFinancialDetailPage() {
       canLoadMore={detailQuery.hasNextPage}
       isLoadingMore={detailQuery.isFetchingNextPage}
       onLoadMore={() => void detailQuery.fetchNextPage()}
-      canEditSettings={user?.role === "ADMIN" || user?.role === "MANAGER"}
+      canEditSettings={user?.role === "ADMIN"}
       isSavingSettings={settingsMutation.isPending}
       settingsSaved={settingsMutation.isSuccess}
       settingsError={settingsMutation.isError}

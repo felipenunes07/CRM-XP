@@ -1803,8 +1803,8 @@ export function createApp() {
 
   app.patch(
     "/api/customers/:id/credit-settings",
-    // So quem tem "Gestao financeira" (financeiro e admin) altera credito/prazo.
-    requirePermission("finance.manage"),
+    // Crédito, crédito interno e prazo só podem ser alterados por administradores.
+    requireRole(["ADMIN"]),
     async (request, response, next) => {
       try {
         const customerId = String(request.params.id);

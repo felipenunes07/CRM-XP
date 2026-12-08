@@ -7,12 +7,14 @@ const {
   getCustomerCreditDetailMock,
   updateCustomerCreditSettingsMock,
   notifyCustomerCreditChangeMock,
+  authState,
 } = vi.hoisted(() => ({
   getCustomerCreditOverviewMock: vi.fn(),
   refreshCustomerCreditOverviewMock: vi.fn(),
   getCustomerCreditDetailMock: vi.fn(),
   updateCustomerCreditSettingsMock: vi.fn(),
   notifyCustomerCreditChangeMock: vi.fn(),
+  authState: { role: "ADMIN", appRole: "admin" },
 }));
 
 vi.mock("./modules/crm/creditChangeAlertService.js", () => ({
@@ -33,23 +35,25 @@ vi.mock("./modules/crm/customerCreditService.js", async () => {
   };
 });
 
-vi.mock("./modules/platform/authMiddleware.js", () => ({
+vi.mock("./modules/platform/authMiddleware.js", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./modules/platform/authMiddleware.js")>(),
   requireAuth: (request: any, _response: unknown, next: () => void) => {
-    request.user = { id: "user-1", email: "admin@example.com", name: "Admin", role: "ADMIN" };
+    request.user = { id: "user-1", email: "admin@example.com", name: "Admin", ...authState, permissions: ["finance.manage", "finance.customers.view"] };
     next();
   },
-  requireRole: () => (_request: unknown, _response: unknown, next: () => void) => next(),
-  requirePermission: () => (_request: unknown, _response: unknown, next: () => void) => next(),
 }));
 
 import { createApp } from "./app.js";
 
 describe("customer credit routes", () => {
   afterEach(() => {
+    authState.role = "ADMIN";
+    authState.appRole = "admin";
     getCustomerCreditOverviewMock.mockReset();
     refreshCustomerCreditOverviewMock.mockReset();
     getCustomerCreditDetailMock.mockReset();
     updateCustomerCreditSettingsMock.mockReset();
+    notifyCustomerCreditChangeMock.mockReset();
   });
 
   it("returns the customer credit overview", async () => {
@@ -200,7 +204,18 @@ describe("customer credit routes", () => {
     });
   });
 
-  it("updates manual credit settings for the customer", async () => {
+  it.each(["vendas", "financeiro", "operacional", "viewer"])("rejects credit and term edits by %s even with finance.manage", async (appRole) => {
+    authState.appRole = appRole;
+    authState.role = appRole === "vendas" ? "SELLER" : "MANAGER";
+    const response = await request(createApp()).patch("/api/customers/customer-1/credit-settings")
+      .send({ creditLimit: 80000, internalCreditLimit: 100000, paymentTerm: 30 });
+    expect(response.status).toBe(403);
+    expect(getCustomerCreditDetailMock).not.toHaveBeenCalled();
+    expect(updateCustomerCreditSettingsMock).not.toHaveBeenCalled();
+    expect(notifyCustomerCreditChangeMock).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin update manual credit settings for the customer", async () => {
     getCustomerCreditDetailMock.mockResolvedValue({
       snapshot: null,
       row: { customerId: "customer-1", creditLimit: 50000, paymentTerm: 20 },

@@ -11,7 +11,7 @@ type Field = "creditLimit" | "paymentTerm";
 function useInlineCreditEdit(row: CustomerCreditRow, field: Field) {
   const { token, user } = useAuth();
   const queryClient = useQueryClient();
-  const canEdit = Boolean(row.customerId) && (user?.role === "ADMIN" || user?.role === "MANAGER");
+  const canEdit = Boolean(row.customerId) && user?.role === "ADMIN";
 
   const [isEditing, setIsEditing] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
