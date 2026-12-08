@@ -233,7 +233,7 @@ export async function login(email: string, password: string) {
     password,
   });
 
-  if (error || !data.session?.access_token || !data.user?.id) {
+  if (error || !data.session?.access_token || !data.user?.id || data.user.role === "catalog_customer") {
     throw new HttpError(401, "Credenciais invalidas");
   }
 
@@ -360,7 +360,7 @@ export async function verifyToken(token: string) {
 
   const supabase = createSupabaseAuthClient();
   const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user?.id) {
+  if (error || !data.user?.id || data.user.role === "catalog_customer") {
     rememberAuth(token, null);
     throw new HttpError(401, "Sessao invalida");
   }
