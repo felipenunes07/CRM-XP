@@ -3364,6 +3364,7 @@ export * from './returnNative.js';
 export * from './returnWork.js';
 
 
+export type CatalogSpecialPriceColumn = '0' | '-1' | '-2' | '3%' | '5%';
 export interface CatalogCustomer {
   id: string;
   full_name: string;
@@ -3379,6 +3380,7 @@ export interface CatalogCustomer {
   state: string;
   address: string;
   price_tier: 1 | 2 | 3 | 4 | 5;
+  price_column?: CatalogSpecialPriceColumn | null;
   customer_code: string | null;
   customer_name?: string | null;
   created_at: string;
@@ -3387,6 +3389,7 @@ export interface CatalogCustomer {
 }
 export interface CatalogCustomerPage { items: CatalogCustomer[]; total: number; page: number; pageSize: number; }
 export interface CatalogCustomerUpdate {
+  priceColumn?: CatalogSpecialPriceColumn | null;
   priceTier: CatalogCustomer['price_tier'];
   customerCode: string | null;
   updatedAt: string;

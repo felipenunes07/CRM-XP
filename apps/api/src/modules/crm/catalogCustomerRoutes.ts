@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pool } from '../../db/client.js';
 import { HttpError } from '../../lib/httpError.js';
 import { requirePermission, requireRole } from '../platform/authMiddleware.js';
-import { findCatalogCustomerMatches, listCatalogCustomers, updateCatalogCustomer } from './catalogCustomerService.js';
+import { deleteCatalogCustomer, findCatalogCustomerMatches, listCatalogCustomers, updateCatalogCustomer } from './catalogCustomerService.js';
 import { catalogLoyaltyRules, getCatalogLoyaltySettings, previewCatalogLoyalty, setCatalogLoyaltySettings } from './catalogLoyaltyService.js';
 
 export const catalogCustomerRoutes = Router();
@@ -18,6 +18,7 @@ catalogCustomerRoutes.put('/loyalty', ...canManageCatalog, async (request, respo
     const { rules, revision } = z.object({
       rules: catalogLoyaltyRules, revision: z.number().int().min(0).max(2_147_483_646),
     }).strict().parse(request.body);
+    if (rules.enabled) throw new HttpError(400, 'A fidelidade automática está desativada.');
     response.json(await setCatalogLoyaltySettings(rules, revision, request.user!.id));
   } catch (error) { next(error); }
 });
@@ -40,7 +41,7 @@ catalogCustomerRoutes.get('/', async (request, response, next) => {
 });
 catalogCustomerRoutes.get('/matches', ...canManageCatalog, async (request, response, next) => {
   try {
-    const search = z.string().trim().min(2).max(120).parse(request.query.search);
+    const search = z.string().trim().max(120).default('').parse(request.query.search);
     response.json(await findCatalogCustomerMatches(search));
   } catch (error) { next(error); }
 });
@@ -48,12 +49,22 @@ catalogCustomerRoutes.patch('/:id', ...canManageCatalog, async (request, respons
   try {
     const id = z.string().uuid().parse(request.params.id);
     const input = z.object({ priceTier: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+      priceColumn: z.enum(['0', '-1', '-2', '3%', '5%']).nullable().optional(),
       customerCode: z.string().trim().max(40).regex(/^[A-Za-z0-9 -]*$/).nullable(),
       updatedAt: z.string().datetime({ offset: true }), confirmContact: z.boolean().optional(),
-      pricingMode: z.enum(['automatic', 'manual']).optional(),
-    }).strict().refine(value => value.pricingMode !== 'automatic' || value.priceTier === 5, {
-      path: ['priceTier'], message: 'A fidelidade usa +5 como tabela inicial.',
+      pricingMode: z.literal('manual').optional(),
+    }).strict().refine(value => !value.priceColumn || value.priceTier === 5, {
+      path: ['priceTier'], message: 'Selecione apenas uma coluna de preço.',
     }).parse(request.body);
     response.json(await updateCatalogCustomer(id, input, request.user!.id));
+  } catch (error) { next(error); }
+});
+
+catalogCustomerRoutes.delete('/:id', ...canManageCatalog, async (request, response, next) => {
+  try {
+    const id = z.string().uuid().parse(request.params.id);
+    const { updatedAt } = z.object({ updatedAt: z.string().datetime({ offset: true }) }).strict().parse(request.body);
+    await deleteCatalogCustomer(id, updatedAt);
+    response.sendStatus(204);
   } catch (error) { next(error); }
 });

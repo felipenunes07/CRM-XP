@@ -3,9 +3,9 @@ import request from 'supertest';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { z } from 'zod';
 import { HttpError } from '../../lib/httpError.js';
-const mocks = vi.hoisted(() => ({ list: vi.fn(), matches: vi.fn(), update: vi.fn(), verify: vi.fn(), profile: vi.fn(), orders: vi.fn(), query: vi.fn() }));
+const mocks = vi.hoisted(() => ({ remove: vi.fn(), list: vi.fn(), matches: vi.fn(), update: vi.fn(), verify: vi.fn(), profile: vi.fn(), orders: vi.fn(), query: vi.fn() }));
 vi.mock('./catalogCustomerService.js', () => ({
-  listCatalogCustomers: mocks.list, findCatalogCustomerMatches: mocks.matches, updateCatalogCustomer: mocks.update,
+  deleteCatalogCustomer: mocks.remove, listCatalogCustomers: mocks.list, findCatalogCustomerMatches: mocks.matches, updateCatalogCustomer: mocks.update,
   getCatalogAccountProfile: mocks.profile, getCatalogAccountOrders: mocks.orders,
 }));
 vi.mock('../../db/client.js', () => ({ pool: { query: mocks.query } }));
@@ -64,8 +64,8 @@ describe('cadastros do catálogo: autenticação, autorização e validação', 
     expect(result.status).toBe(200);
     expect(result.body).toEqual([{ id, code: 'CL123', name: 'Loja Maria' }]);
   });
-  it('restringe a busca de vínculos a quem pode configurar e rejeita termos muito curtos', async () => {
-    expect((await request(app()).get('/api/catalog-customers/matches?search=C').auth('token', { type: 'bearer' })).status).toBe(400);
+  it('oferece clientes antes de digitar e exige acesso de gestão', async () => {
+    expect((await request(app()).get('/api/catalog-customers/matches').auth('token', { type: 'bearer' })).status).toBe(200);
     mocks.verify.mockResolvedValue({ id: 'readonly', role: 'ADMIN', permissions: ['commercial.customers.view'] });
     expect((await request(app()).get('/api/catalog-customers/matches?search=CL123').auth('token', { type: 'bearer' })).status).toBe(403);
   });
@@ -78,6 +78,21 @@ describe('cadastros do catálogo: autenticação, autorização e validação', 
     const body = { rules: { enabled: false, thresholds: [], periodDays: null }, revision: 0 };
     expect((await request(app()).put('/api/catalog-customers/loyalty').auth('token', { type: 'bearer' }).send(body)).status).toBe(403);
     expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('salva cada coluna especial e rejeita combinações ambíguas', async () => {
+    for (const priceColumn of ['0', '-1', '-2', '3%', '5%']) {
+      const body = { ...input, priceTier: 5, priceColumn, pricingMode: 'manual' };
+      expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send(body)).status).toBe(200);
+    }
+    expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send({ ...input, priceColumn: '3%' })).status).toBe(400);
+  });
+  it('exclui apenas com permissão de gestão e versão do cadastro', async () => {
+    const path = `/api/catalog-customers/${id}`;
+    expect((await request(app()).delete(path).auth('token', { type: 'bearer' }).send({})).status).toBe(400);
+    expect((await request(app()).delete(path).auth('token', { type: 'bearer' }).send({ updatedAt: input.updatedAt })).status).toBe(204);
+    expect(mocks.remove).toHaveBeenCalledWith(id, input.updatedAt);
+    mocks.verify.mockResolvedValue({ id: 'staff', role: 'SELLER', permissions: ['commercial.customers.view'] });
+    expect((await request(app()).delete(path).auth('token', { type: 'bearer' }).send({ updatedAt: input.updatedAt })).status).toBe(403);
   });
   it('rejeita referência de cliente enviada pelo navegador e mantém o histórico privado', async () => {
     expect((await request(app()).get('/api/catalog-account/orders?customerId=other').auth('customer-token', { type: 'bearer' })).status).toBe(400);

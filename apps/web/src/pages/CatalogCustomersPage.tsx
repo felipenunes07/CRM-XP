@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Check, Link2, RefreshCw, Search, Settings2, Tag, Users, X } from 'lucide-react';
-import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerUpdate, CatalogPricingMode } from '@olist-crm/shared';
+import { ArrowLeft, ArrowRight, Check, Link2, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
+import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerUpdate, CatalogSpecialPriceColumn } from '@olist-crm/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
-import { CatalogLoyaltyPanel } from './CatalogLoyaltyPanel';
 import './catalogCustomers.css';
 
-const TIERS = [5, 4, 3, 2, 1] as const;
+type PriceChoice = CatalogCustomer['price_tier'] | CatalogSpecialPriceColumn;
+const choices: { value: PriceChoice; label: string; code: string }[] = [
+  { value: 5, label: '+5', code: 'Padrão' }, { value: 4, label: '+4', code: 'Fg1!Tz' },
+  { value: 3, label: '+3', code: 'kL7%wQ' }, { value: 2, label: '+2', code: 'Zm2$Hn' },
+  { value: 1, label: '+1', code: 'tR9@qP' }, { value: '0', label: '0', code: 'Ab3#Xy' },
+  { value: '-1', label: '−1', code: 'Jm0=Rk' }, { value: '-2', label: '−2', code: 'Xy4?cV' },
+  { value: '3%', label: '−3%', code: 'qH6+uB' }, { value: '5%', label: '−5%', code: 'Wp5*eM' },
+];
+const currentPrice = (account: CatalogCustomer) => account.price_column ?? account.price_tier;
+const priceLabel = (account: CatalogCustomer) => choices.find(option => option.value === currentPrice(account))?.label;
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' });
-const savedPricingMode = (customer: CatalogCustomer): CatalogPricingMode =>
-  customer.pricing_mode ?? (customer.price_tier < 5 ? 'manual' : 'automatic');
 
 function useSearchTerm(value: string) {
   const [term, setTerm] = useState(value.trim());
@@ -28,18 +34,17 @@ function CustomerEditor({ customer, onClose, onSaved }: {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [priceTier, setPriceTier] = useState(customer.price_tier);
-  const [pricingMode, setPricingMode] = useState(() => savedPricingMode(customer));
+  const [priceTier, setPriceTier] = useState<PriceChoice>(() => currentPrice(customer));
   const [confirmContact, setConfirmContact] = useState(false);
   const [linked, setLinked] = useState<CatalogCustomerMatch | null>(customer.customer_code ?
     { id: customer.crm_customer_id ?? '', code: customer.customer_code, name: customer.customer_name || customer.customer_code } : null);
   const [searching, setSearching] = useState(!linked);
-  const [search, setSearch] = useState(customer.email_verified && customer.email ? customer.email : customer.full_name);
+  const [search, setSearch] = useState('');
   const term = useSearchTerm(search);
   const matches = useQuery({
     queryKey: ['catalog-customer-matches', term],
     queryFn: ({ signal }) => api.catalogCustomerMatches(token!, term, signal),
-    enabled: Boolean(token && searching && search.trim() === term && term.length >= 2),
+    enabled: Boolean(token && searching && search.trim() === term),
     retry: false,
   });
   const mutation = useMutation({
@@ -50,16 +55,15 @@ function CustomerEditor({ customer, onClose, onSaved }: {
     },
   });
   useEffect(() => { dialog.current?.showModal(); }, []);
-  const selectedTier = pricingMode === 'automatic' ? 5 : priceTier;
   const linkChanged = (linked?.code ?? null) !== customer.customer_code || Boolean(linked && linked.id !== (customer.crm_customer_id ?? ''));
   const linkNeedsConfirmation = Boolean(linked && (linkChanged || !customer.crm_customer_id || !customer.contact_confirmed_at));
-  const changed = selectedTier !== customer.price_tier || linkChanged || pricingMode !== savedPricingMode(customer) || linkNeedsConfirmation;
+  const changed = priceTier !== currentPrice(customer) || linkChanged || linkNeedsConfirmation;
   const needsConfirmation = linkNeedsConfirmation
-    || (selectedTier < 5 && selectedTier !== customer.price_tier && !customer.contact_confirmed_at);
+    || (priceTier !== 5 && priceTier !== currentPrice(customer) && !customer.contact_confirmed_at);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (changed && (!needsConfirmation || confirmContact)) {
-      mutation.mutate({ priceTier: selectedTier, pricingMode, customerCode: linked?.code ?? null, updatedAt: customer.updated_at, confirmContact: needsConfirmation });
+      mutation.mutate({ priceTier: typeof priceTier === 'number' ? priceTier : 5, priceColumn: typeof priceTier === 'string' ? priceTier : null, pricingMode: 'manual', customerCode: linked?.code ?? null, updatedAt: customer.updated_at, confirmContact: needsConfirmation });
     }
   }
 
@@ -75,38 +79,32 @@ function CustomerEditor({ customer, onClose, onSaved }: {
       </header>
       <div className="catalog-drawer-body">
         <section className="catalog-field">
-          <h3><Link2 size={18} /> Vínculo com o CRM</h3>
+          <h3><Link2 size={18} /> Cliente no CRM</h3>
           {linked && <div className="catalog-linked"><Check size={18} /><span><strong>{linked.name}</strong><small>{linked.code}</small></span>
             <button type="button" className="catalog-text-button" disabled={mutation.isPending} onClick={() => setSearching(!searching)}>{searching ? 'Fechar busca' : 'Trocar'}</button>
             <button type="button" className="catalog-text-button" disabled={mutation.isPending} onClick={() => { setLinked(null); setSearching(true); }}>Remover</button>
           </div>}
           {searching && <>
-            <p>Vincule o cliente para habilitar a fidelidade e o histórico de pedidos na conta.</p>
-            <label className="catalog-search"><Search size={18} /><input type="search" aria-label="Buscar cliente no CRM" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nome, CL, telefone ou e-mail" maxLength={120} /></label>
+            <p>Selecione o cliente que poderá consultar os próprios pedidos nesta conta.</p>
+            <label className="catalog-search"><Search size={18} /><input type="search" aria-label="Buscar cliente no CRM" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar por CL, nome, telefone ou e-mail" maxLength={120} /></label>
             {matches.isFetching && <p role="status">Buscando no CRM…</p>}
             {matches.isError && <p role="alert" className="inline-error">Não foi possível buscar no CRM. <button className="catalog-text-button" type="button" onClick={() => void matches.refetch()}>Tentar de novo</button></p>}
             {term === search.trim() && matches.data && (matches.data.length ? <ul className="catalog-matches">
               {matches.data.map(result => <li key={result.id}><button type="button" disabled={mutation.isPending} onClick={() => { setLinked(result); setConfirmContact(false); setSearching(false); }}>
-                <span><strong>{result.name}</strong><small>{result.code}</small></span><span className="catalog-match-link">Vincular <ArrowRight size={15} /></span>
+                <span><strong>{result.name}</strong><small>{result.code}</small></span><span className="catalog-match-link">Selecionar <ArrowRight size={15} /></span>
               </button></li>)}
             </ul> : <p>Nenhum cliente encontrado. Tente pelo CL ou parte do nome.</p>)}
           </>}
         </section>
         <fieldset className="catalog-field">
           <legend><Tag size={18} /> Tabela de preços</legend>
-          <div className="catalog-pricing-mode">
-            {([['automatic', 'Fidelidade automática'], ['manual', 'Fixar tabela']] as const).map(([value, label]) =>
-              <button type="button" key={value} aria-pressed={pricingMode === value} disabled={mutation.isPending} onClick={() => setPricingMode(value)}>{label}</button>
-            )}
-          </div>
-          {pricingMode === 'manual' ? <><div className="catalog-tier-options">
-            {TIERS.map(tier => <label key={tier} className="catalog-tier-option">
-              <input type="radio" name="priceTier" value={tier} checked={tier === priceTier} disabled={mutation.isPending} onChange={() => setPriceTier(tier)} />
-              <span><strong>+{tier}</strong>{tier === 5 && <small>Padrão</small>}</span>
+          <div className="catalog-tier-options">
+            {choices.map(option => <label key={option.value} className="catalog-tier-option">
+              <input type="radio" name="priceTier" value={option.value} aria-label={'Tabela ' + option.label} checked={option.value === priceTier} disabled={mutation.isPending} onChange={() => setPriceTier(option.value)} />
+              <span><strong>{option.label}</strong><small>{option.code}</small></span>
             </label>)}
           </div>
-          <p>A tabela +{priceTier} fica fixa para esta conta. As peças em promoção mantêm o preço promocional.</p></> :
-            <p>O CRM aplica as regras de faturamento ao cliente vinculado. Sem uma faixa elegível, a tabela é +5.</p>}
+          <p>O catálogo usa o preço da coluna escolhida. Promoções mantêm o valor da oferta.</p>
         </fieldset>
         {needsConfirmation && <div className="catalog-field">
           <label className="catalog-confirm-contact"><input type="checkbox" checked={confirmContact} disabled={mutation.isPending} onChange={event => setConfirmContact(event.target.checked)} /> Conferi o contato do cliente por um canal conhecido da XP</label>
@@ -125,7 +123,18 @@ function CustomerEditor({ customer, onClose, onSaved }: {
 export function CatalogCustomersPage() {
   const { token, user } = useAuth();
   const { canAccess } = usePermissions();
-  const [view, setView] = useState<'accounts' | 'rules'>('accounts');
+  const queryClient = useQueryClient();
+  const [deleting, setDeleting] = useState<CatalogCustomer | null>(null);
+  const [deletedName, setDeletedName] = useState('');
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (deleting) deleteDialog.current?.showModal(); }, [deleting]);
+  const removal = useMutation({
+    mutationFn: (account: CatalogCustomer) => api.deleteCatalogCustomer(token!, account.id, account.updated_at),
+    onSuccess: (_, account) => {
+      setDeleting(null); setSaved(null); setDeletedName(account.full_name);
+      void queryClient.invalidateQueries({ queryKey: ['catalog-customers'] });
+    },
+  });
   const [search, setSearch] = useState('');
   const term = useSearchTerm(search);
   const [unlinked, setUnlinked] = useState(false);
@@ -136,21 +145,17 @@ export function CatalogCustomersPage() {
   const query = useQuery({
     queryKey: ['catalog-customers', term, unlinked, page],
     queryFn: () => api.catalogCustomers(token!, { search: term, unlinked, page }),
-    enabled: Boolean(token && view === 'accounts'), refetchInterval: 30_000, retry: false,
+    enabled: Boolean(token), refetchInterval: 30_000, retry: false,
   });
   const pageCount = Math.max(1, Math.ceil((query.data?.total ?? 0) / (query.data?.pageSize ?? 50)));
   useEffect(() => { if (query.data && page > pageCount) setPage(pageCount); }, [query.data, page, pageCount]);
 
   return <div className="page-stack catalog-customers-page">
     <header className="catalog-hero">
-      <div><p className="eyebrow">Clientes</p><h1>Orçamento Fácil</h1><p>Vincule cadastros ao CRM e gerencie a tabela de preços de cada conta.</p></div>
+      <div><h1>Orçamento Fácil</h1><p>Vincule cada conta ao cliente da loja e defina o preço que ele vê no catálogo.</p></div>
       <div className="catalog-default"><Tag size={19} /><span><small>Tabela padrão</small><strong>+5</strong></span></div>
     </header>
-    <nav className="catalog-tabs" aria-label="Gestão do Orçamento Fácil">
-      <button type="button" aria-pressed={view === 'accounts'} onClick={() => setView('accounts')}><Users size={18} /> Cadastros</button>
-      <button type="button" aria-pressed={view === 'rules'} onClick={() => setView('rules')}><Settings2 size={18} /> Regras comerciais</button>
-    </nav>
-    {view === 'rules' ? <CatalogLoyaltyPanel canManage={canManage} /> : <section className="panel catalog-list" aria-label="Cadastros do Orçamento Fácil">
+    <section className="panel catalog-list" aria-label="Cadastros do Orçamento Fácil">
       <div className="catalog-list-header"><div><h2>Cadastros do catálogo</h2>{query.data && <p>{query.data.total} {query.data.total === 1 ? 'cadastro' : 'cadastros'}</p>}</div>
         <button type="button" className="secondary-button" disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw size={16} /> Atualizar</button>
       </div>
@@ -161,10 +166,12 @@ export function CatalogCustomersPage() {
           <button type="button" aria-pressed={unlinked} onClick={() => { setUnlinked(true); setPage(1); }}>Sem vínculo</button>
         </div>
       </div>
-      {saved && <p role="status" className="catalog-saved"><Check size={17} /> {saved.full_name} agora usa {savedPricingMode(saved) === 'manual' ? `a tabela +${saved.price_tier}` : 'fidelidade automática'}{saved.customer_code ? ` · ${saved.customer_code} vinculado` : ''}.</p>}
+      {deletedName && <p role="status" className="catalog-saved"><Check size={17} /> Cadastro de {deletedName} excluído.</p>}
+      {saved && <p role="status" className="catalog-saved"><Check size={17} /> {saved.full_name} agora usa a tabela {priceLabel(saved)}{saved.customer_code ? ` · ${saved.customer_code} vinculado` : ''}.</p>}
       {query.isLoading && <p className="catalog-empty" role="status">Carregando cadastros…</p>}
       {query.isError && <p role="alert" className="inline-error">{query.error.message}</p>}
       {query.data && (query.data.items.length ? <>
+        <div className="catalog-column-head" aria-hidden="true"><span>Cadastro</span><span>Contato</span><span>Cliente no CRM</span><span>Tabela</span><span>Ações</span></div>
         <ul className="catalog-accounts">
           {query.data.items.map(customer => <li key={customer.id} className="catalog-account">
             <div className="catalog-account-name"><span className="catalog-avatar" aria-hidden="true">{customer.full_name.trim().slice(0, 1).toUpperCase()}</span><div>
@@ -176,16 +183,25 @@ export function CatalogCustomersPage() {
               {customer.contact_confirmed_at ? <small>Conferido pela equipe</small> : <small>Aguardando conferência</small>}
             </div>
             <div className="catalog-account-link">{customer.customer_code ? <><strong><Link2 size={15} /> {customer.customer_code}</strong><small>{customer.customer_name}</small></> : <span className="catalog-pill catalog-pending">Sem vínculo</span>}</div>
-            <div className="catalog-account-tier"><span className={`catalog-pill${customer.price_tier < 5 ? ' catalog-special' : ''}`}>{savedPricingMode(customer) === 'automatic' && customer.crm_customer_id ? 'Fidelidade' : `+${customer.price_tier}`}</span></div>
-            {canManage && <button type="button" className="secondary-button catalog-edit-button" aria-label={`${customer.customer_code ? 'Editar' : 'Vincular'} ${customer.full_name}`} onClick={() => { setSaved(null); setEditing(customer); }}>
+            <div className="catalog-account-tier"><span className={`catalog-pill${currentPrice(customer) !== 5 ? ' catalog-special' : ''}`}>{priceLabel(customer)}</span></div>
+            {canManage && <div className="catalog-actions"><button type="button" className="secondary-button catalog-edit-button" aria-label={`${customer.customer_code ? 'Editar' : 'Vincular'} ${customer.full_name}`} onClick={() => { setDeletedName(''); setSaved(null); setEditing(customer); }}>
               {customer.customer_code ? 'Editar' : 'Vincular'} <ArrowRight size={15} />
-            </button>}
+            </button><button type="button" className="catalog-remove" aria-label={`Excluir cadastro de ${customer.full_name}`} title="Excluir cadastro" onClick={() => { removal.reset(); setDeleting(customer); }}><Trash2 size={17} /></button></div>}
           </li>)}
         </ul>
         {pageCount > 1 && <div className="catalog-pagination"><button type="button" className="secondary-button" disabled={page === 1} onClick={() => setPage(page - 1)}><ArrowLeft size={16} /> Anterior</button>
           <span>Página {page} de {pageCount}</span><button type="button" className="secondary-button" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>Próxima <ArrowRight size={16} /></button></div>}
       </> : <p className="catalog-empty">{term ? 'Nenhum cadastro corresponde à busca.' : unlinked ? 'Todos os cadastros já estão vinculados.' : 'Os cadastros aparecerão aqui quando clientes criarem uma conta.'}</p>)}
-    </section>}
+    </section>
+    {deleting && <dialog ref={deleteDialog} className="catalog-delete-dialog" aria-labelledby="catalog-delete-title" onCancel={event => { event.preventDefault(); if (!removal.isPending) setDeleting(null); }}>
+      <div className="catalog-delete-icon"><Trash2 size={23} /></div>
+      <h2 id="catalog-delete-title">Excluir cadastro?</h2>
+      <p><strong>{deleting.full_name}</strong> perderá o acesso ao Orçamento Fácil. O cliente e os pedidos continuam no CRM.</p>
+      <p className="catalog-delete-contact">{[deleting.email, deleting.phone].filter(Boolean).join(' · ')}</p>
+      {removal.isError && <p role="alert" className="inline-error">{removal.error.message}</p>}
+      <div className="catalog-delete-actions"><button type="button" className="secondary-button" autoFocus disabled={removal.isPending} onClick={() => setDeleting(null)}>Cancelar</button>
+        <button type="button" className="catalog-confirm-delete" disabled={removal.isPending} onClick={() => removal.mutate(deleting)}>{removal.isPending ? 'Excluindo…' : 'Excluir cadastro'}</button></div>
+    </dialog>}
     {editing && <CustomerEditor key={editing.id} customer={editing} onClose={() => setEditing(null)} onSaved={result => { setEditing(null); setSaved(result); }} />}
   </div>;
 }
