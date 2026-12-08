@@ -3,16 +3,22 @@ import request from 'supertest';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { z } from 'zod';
 import { HttpError } from '../../lib/httpError.js';
-const mocks = vi.hoisted(() => ({ list: vi.fn(), matches: vi.fn(), update: vi.fn(), verify: vi.fn() }));
-vi.mock('./catalogCustomerService.js', () => ({ listCatalogCustomers: mocks.list, findCatalogCustomerMatches: mocks.matches, updateCatalogCustomer: mocks.update }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), matches: vi.fn(), update: vi.fn(), verify: vi.fn(), profile: vi.fn(), orders: vi.fn(), query: vi.fn() }));
+vi.mock('./catalogCustomerService.js', () => ({
+  listCatalogCustomers: mocks.list, findCatalogCustomerMatches: mocks.matches, updateCatalogCustomer: mocks.update,
+  getCatalogAccountProfile: mocks.profile, getCatalogAccountOrders: mocks.orders,
+}));
+vi.mock('../../db/client.js', () => ({ pool: { query: mocks.query } }));
 vi.mock('../platform/authService.js', () => ({ verifyToken: mocks.verify }));
 import { requireAuth } from '../platform/authMiddleware.js';
 import { catalogCustomerRoutes } from './catalogCustomerRoutes.js';
+import { catalogAccountRoutes } from './catalogAccountRoutes.js';
 
 const id = 'da940d63-29ca-4710-9a2e-7eb409944b27';
 const input = { priceTier: 3, customerCode: 'CL123', updatedAt: '2026-12-07T20:00:00.000Z' };
 function app() {
   const server = express(); server.use(express.json());
+  server.use('/api/catalog-account', catalogAccountRoutes);
   server.use('/api/catalog-customers', requireAuth, catalogCustomerRoutes);
   server.use((error: unknown, _req: unknown, res: express.Response, _next: unknown) => {
     res.status(error instanceof z.ZodError ? 400 : error instanceof HttpError ? error.statusCode : 500).json({ message: String(error) });
@@ -66,5 +72,23 @@ describe('cadastros do catálogo: autenticação, autorização e validação', 
   it('envia a identidade autenticada do operador ao salvar', async () => {
     expect((await request(app()).patch(`/api/catalog-customers/${id}`).auth('token', { type: 'bearer' }).send(input)).status).toBe(200);
     expect(mocks.update).toHaveBeenCalledWith(id, input, 'staff-1');
+  });
+  it('não permite alterar regras com acesso de consulta', async () => {
+    mocks.verify.mockResolvedValue({ id: 'readonly', role: 'ADMIN', permissions: ['commercial.customers.view'] });
+    const body = { rules: { enabled: false, thresholds: [], periodDays: null }, revision: 0 };
+    expect((await request(app()).put('/api/catalog-customers/loyalty').auth('token', { type: 'bearer' }).send(body)).status).toBe(403);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('rejeita referência de cliente enviada pelo navegador e mantém o histórico privado', async () => {
+    expect((await request(app()).get('/api/catalog-account/orders?customerId=other').auth('customer-token', { type: 'bearer' })).status).toBe(400);
+    expect((await request(app()).get('/api/catalog-account/orders').set('Origin', 'https://outro.vercel.app')
+      .auth('customer-token', { type: 'bearer' })).status).toBe(403);
+    expect(mocks.orders).not.toHaveBeenCalled();
+    mocks.orders.mockResolvedValue({ orders: [] });
+    const allowed = await request(app()).get('/api/catalog-account/orders')
+      .set('Origin', 'https://orcamento-rapido-catalogo-xp.vercel.app').auth('customer-token', { type: 'bearer' });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers['cache-control']).toBe('private, no-store');
+    expect(mocks.orders).toHaveBeenCalledWith('customer-token');
   });
 });

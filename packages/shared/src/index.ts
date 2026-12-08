@@ -3372,6 +3372,8 @@ export interface CatalogCustomer {
   email_verified: boolean;
   phone_verified: boolean;
   contact_confirmed_at?: string | null;
+  crm_customer_id?: string | null;
+  pricing_mode?: CatalogPricingMode | null;
   city: string;
   state: string;
   address: string;
@@ -3388,6 +3390,27 @@ export interface CatalogCustomerUpdate {
   customerCode: string | null;
   updatedAt: string;
   confirmContact?: boolean;
+  pricingMode?: CatalogPricingMode;
+}
+
+export type CatalogPricingMode = 'automatic' | 'manual';
+export type CatalogLoyaltyPeriod = 90 | 180 | 365 | null;
+export interface CatalogLoyaltyThreshold {
+  tier: 1 | 2 | 3 | 4;
+  minimumCents: number;
+}
+export interface CatalogLoyaltyRules {
+  enabled: boolean;
+  periodDays: CatalogLoyaltyPeriod;
+  thresholds: CatalogLoyaltyThreshold[];
+}
+export interface CatalogLoyaltySettings extends CatalogLoyaltyRules {
+  revision: number;
+}
+export interface CatalogLoyaltyPreview {
+  qualifyingCents: number;
+  qualifyingOrders: number;
+  priceTier: CatalogCustomer['price_tier'];
 }
 
 export interface CatalogCustomerMatch {

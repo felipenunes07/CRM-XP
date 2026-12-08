@@ -1,0 +1,29 @@
+import { Router } from 'express';
+import { HttpError } from '../../lib/httpError.js';
+import { getCatalogAccountOrders, getCatalogAccountProfile } from './catalogCustomerService.js';
+
+export const catalogAccountRoutes = Router();
+catalogAccountRoutes.use((_request, response, next) => {
+  response.set('Cache-Control', 'private, no-store');
+  next();
+});
+
+function accountRead(reader: typeof getCatalogAccountProfile | typeof getCatalogAccountOrders) {
+  const handler: import('express').RequestHandler = async (request, response, next) => {
+    try {
+      const origin = request.get('Origin');
+      if (origin && origin !== 'https://orcamento-rapido-catalogo-xp.vercel.app') {
+        throw new HttpError(403, 'Origem não autorizada para o catálogo.');
+      }
+      if (Object.keys(request.query).length) throw new HttpError(400, 'Parâmetros inválidos.');
+      const token = /^Bearer (\S+)$/i.exec(request.get('Authorization') || '')?.[1] || '';
+      response.json(await reader(token));
+    } catch (error) {
+      next(error instanceof HttpError ? error : new HttpError(503, 'Não foi possível consultar sua conta agora.'));
+    }
+  };
+  return handler;
+}
+
+catalogAccountRoutes.get('/profile', accountRead(getCatalogAccountProfile));
+catalogAccountRoutes.get('/orders', accountRead(getCatalogAccountOrders));

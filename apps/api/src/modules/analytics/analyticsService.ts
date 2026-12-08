@@ -481,7 +481,22 @@ export async function rebuildReadModels(customerCodes: string[], database: ReadM
   for (const correction of corrections.rows) uniqueCodes.push(correction.source_customer_code, correction.canonical_customer_code);
   const expandedCodes = [...new Set(uniqueCodes)];
   await upsertCustomers(expandedCodes, database);
-  await rebuildOrders(expandedCodes, database);
+  if (database !== pool) {
+    await rebuildOrders(expandedCodes, database);
+  } else if (expandedCodes.length) {
+    // O catálogo deve continuar lendo o último histórico completo durante a reconstrução.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await rebuildOrders(expandedCodes, client);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
   await refreshCustomerSnapshots(expandedCodes, database);
 }
 
