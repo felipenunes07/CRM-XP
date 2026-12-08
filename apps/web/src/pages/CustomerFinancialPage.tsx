@@ -46,7 +46,7 @@ interface CustomerFinancialPageViewProps {
   onSelectCustomer: (customerId: string) => void;
   onRefresh: () => void;
   showBillingAlerts?: boolean;
-  /** Abre a edicao de credito/prazo (so para quem tem "Gestao financeira"). */
+  /** Abre a edição de crédito/prazo, exclusiva de administradores. */
   onEditCredit?: (row: CustomerCreditRow) => void;
 }
 
@@ -443,7 +443,7 @@ export function CustomerFinancialPage() {
   const [search, setSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const canRefreshCredit = user?.role === "ADMIN" || user?.role === "MANAGER";
-  const canEditCredit = user?.role === "ADMIN" || Boolean(user?.permissions?.includes("finance.manage"));
+  const canEditCredit = user?.role === "ADMIN";
   const [editingCreditRow, setEditingCreditRow] = useState<CustomerCreditRow | null>(null);
 
   const overviewQuery = useQuery({

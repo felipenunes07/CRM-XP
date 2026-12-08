@@ -33,7 +33,7 @@ interface EditCustomerCreditModalProps {
 }
 
 export function EditCustomerCreditModal({ row, isOpen, onClose }: EditCustomerCreditModalProps) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const queryClient = useQueryClient();
 
   const [creditLimitInput, setCreditLimitInput] = useState("");
@@ -88,7 +88,7 @@ export function EditCustomerCreditModal({ row, isOpen, onClose }: EditCustomerCr
     },
   });
 
-  if (!isOpen || !row) return null;
+  if (!isOpen || !row || user?.role !== "ADMIN") return null;
 
   return (
     <div className="bankfin bankfin-modal-backdrop" onClick={onClose} role="presentation">

@@ -476,7 +476,7 @@ export function CustomersPage() {
 
   const navigate = useNavigate();
   const [selectedCreditCodes, setSelectedCreditCodes] = useState<Set<string>>(() => new Set());
-  const canEditCredit = user?.role === "ADMIN" || Boolean(user?.permissions?.includes("finance.manage"));
+  const canEditCredit = user?.role === "ADMIN";
   const [editingCreditRow, setEditingCreditRow] = useState<CustomerCreditRow | null>(null);
   const setCreditSelection = (codes: string[], selected: boolean) => {
     setSelectedCreditCodes((current) => {
