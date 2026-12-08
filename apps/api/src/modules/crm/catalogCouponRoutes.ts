@@ -30,7 +30,7 @@ async function available({account}: Auth) {
   const { rows } = await pool.query(`SELECT code,name,ends_at AS "endsAt" FROM catalog_campaigns c
     WHERE ${usableCampaignSql} AND signup_starts_at <= $1::timestamptz AND signup_ends_at > $1::timestamptz
     ORDER BY ends_at,name,code`, [account.created_at]);
-  return { coupons: rows };
+  return { coupons: rows, serverNow: new Date().toISOString() };
 }
 
 async function preview({ account }: Auth, cart: Cart) {

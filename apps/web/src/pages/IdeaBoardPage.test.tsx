@@ -108,7 +108,8 @@ describe("IdeaBoard frontend", () => {
     );
 
     expect(markup).toContain("Todos os Clientes");
-    expect(markup).toContain("Financeiro");
+    expect(markup).toContain("Orçamento Fácil");
+    expect(markup).toContain("Crédito e dívidas");
     expect(markup).toContain("Tela financeira");
   });
 
