@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { HttpError } from '../../lib/httpError.js';
 import { getCatalogAccountOrders, getCatalogAccountProfile } from './catalogCustomerService.js';
+import { catalogCouponRoutes } from './catalogCouponRoutes.js';
 
 const catalogOrigins = new Set([
   'https://www.xpfactory.com.br',
@@ -36,3 +37,7 @@ function accountRead(reader: typeof getCatalogAccountProfile | typeof getCatalog
 
 catalogAccountRoutes.get('/profile', accountRead(getCatalogAccountProfile));
 catalogAccountRoutes.get('/orders', accountRead(getCatalogAccountOrders));
+catalogAccountRoutes.use('/coupons', (req, _res, next) => {
+  if (!isCatalogAccountOrigin(req.get('Origin'))) return next(new HttpError(403, 'Origem não autorizada para o catálogo.'));
+  next();
+}, catalogCouponRoutes);

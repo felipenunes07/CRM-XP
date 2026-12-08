@@ -4,11 +4,13 @@ import { pool } from '../../db/client.js';
 import { HttpError } from '../../lib/httpError.js';
 import { requirePermission, requireRole } from '../platform/authMiddleware.js';
 import { deleteCatalogCustomer, findCatalogCustomerMatches, listCatalogCustomers, updateCatalogCustomer } from './catalogCustomerService.js';
+import { catalogCampaignAdminRoutes } from './catalogCampaignAdmin.js';
 import { catalogLoyaltyRules, getCatalogLoyaltySettings, previewCatalogLoyalty, setCatalogLoyaltySettings } from './catalogLoyaltyService.js';
 
 export const catalogCustomerRoutes = Router();
 catalogCustomerRoutes.use(requirePermission('commercial.customers.view'));
 const canManageCatalog = [requirePermission('commercial.manage'), requireRole(['ADMIN', 'MANAGER'])];
+catalogCustomerRoutes.use('/campaigns', catalogCampaignAdminRoutes);
 
 catalogCustomerRoutes.get('/loyalty', async (_request, response, next) => {
   try { response.json(await getCatalogLoyaltySettings()); } catch (error) { next(error); }

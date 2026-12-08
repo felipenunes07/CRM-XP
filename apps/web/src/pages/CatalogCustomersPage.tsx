@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
 import './catalogCustomers.css';
+import { CatalogCampaigns } from './CatalogCampaigns';
 
 type PriceChoice = CatalogCustomer['price_tier'] | CatalogSpecialPriceColumn;
 const choices: { value: PriceChoice; label: string }[] = [
@@ -123,6 +124,21 @@ function CustomerEditor({ customer, initialSection, onClose, onSaved }: {
 }
 
 export function CatalogCustomersPage() {
+  const [tab, setTab] = useState<'customers' | 'campaigns'>('customers');
+  return <div className="page-stack catalog-customers-page">
+    <header className="catalog-hero">
+      <div><h1>Orçamento Fácil</h1><p>Gerencie os cadastros, os preços e as campanhas do catálogo.</p></div>
+      <div className="catalog-default"><Tag size={19} /><span><small>Tabela padrão</small><strong>+5</strong></span></div>
+    </header>
+    <nav className="catalog-tabs" aria-label="Gerenciamento do Orçamento Fácil">
+      <button type="button" aria-pressed={tab === 'customers'} onClick={() => setTab('customers')}>Cadastros</button>
+      <button type="button" aria-pressed={tab === 'campaigns'} onClick={() => setTab('campaigns')}>Campanhas e cupons</button>
+    </nav>
+    {tab === 'campaigns' ? <CatalogCampaigns /> : <CatalogCustomerRegistrations />}
+  </div>;
+}
+
+function CatalogCustomerRegistrations() {
   const { token, user } = useAuth();
   const { canAccess } = usePermissions();
   const queryClient = useQueryClient();
@@ -153,11 +169,7 @@ export function CatalogCustomersPage() {
   const pageCount = Math.max(1, Math.ceil((query.data?.total ?? 0) / (query.data?.pageSize ?? 50)));
   useEffect(() => { if (query.data && page > pageCount) setPage(pageCount); }, [query.data, page, pageCount]);
 
-  return <div className="page-stack catalog-customers-page">
-    <header className="catalog-hero">
-      <div><h1>Orçamento Fácil</h1><p>Vincule cada conta ao cliente da loja e defina o preço que ele vê no catálogo.</p></div>
-      <div className="catalog-default"><Tag size={19} /><span><small>Tabela padrão</small><strong>+5</strong></span></div>
-    </header>
+  return <>
     <section className="panel catalog-list" aria-label="Cadastros do Orçamento Fácil">
       <div className="catalog-list-header"><div><h2>Cadastros do catálogo</h2>{query.data && <p>{query.data.total} {query.data.total === 1 ? 'cadastro' : 'cadastros'}</p>}</div>
         <button type="button" className="secondary-button" disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw size={16} /> Atualizar</button>
@@ -220,5 +232,5 @@ export function CatalogCustomersPage() {
         <button type="button" className="catalog-confirm-delete" disabled={removal.isPending} onClick={() => removal.mutate(deleting)}>{removal.isPending ? 'Excluindo…' : 'Excluir cadastro'}</button></div>
     </dialog>}
     {editing && <CustomerEditor key={editing.customer.id} customer={editing.customer} initialSection={editing.section} onClose={() => setEditing(null)} onSaved={result => { setEditing(null); setSaved(result); }} />}
-  </div>;
+  </>;
 }

@@ -9,6 +9,7 @@ vi.mock('./catalogCustomerService.js', () => ({
   getCatalogAccountProfile: mocks.profile, getCatalogAccountOrders: mocks.orders,
 }));
 vi.mock('../../db/client.js', () => ({ pool: { query: mocks.query } }));
+vi.mock('../../lib/env.js', () => ({ env: { JWT_SECRET: 'isolated-catalog-route-test' } }));
 vi.mock('../platform/authService.js', () => ({ verifyToken: mocks.verify }));
 import { requireAuth } from '../platform/authMiddleware.js';
 import { catalogCustomerRoutes } from './catalogCustomerRoutes.js';
@@ -78,6 +79,24 @@ describe('cadastros do catálogo: autenticação, autorização e validação', 
     const body = { rules: { enabled: false, thresholds: [], periodDays: null }, revision: 0 };
     expect((await request(app()).put('/api/catalog-customers/loyalty').auth('token', { type: 'bearer' }).send(body)).status).toBe(403);
     expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('exige gestão comercial para criar, ativar e atribuir vendas a uma campanha', async () => {
+    mocks.verify.mockResolvedValue({ id: 'readonly', role: 'ADMIN', permissions: ['commercial.customers.view'] });
+    const browser = request(app());
+    for (const path of ['', `/${id}/activate`, `/${id}/uses/${id}/order`]) {
+      const result = await browser.post('/api/catalog-customers/campaigns' + path).auth('token', { type: 'bearer' }).send({});
+      expect(result.status).toBe(403);
+    }
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('impede ativação de rascunhos sem benefício e com validade encerrada', async () => {
+    const path = `/api/catalog-customers/campaigns/${id}/activate`;
+    for (const config of [{ benefitType: null, benefitValue: null, startsAt: null, endsAt: null },
+      { benefitType: 'percent', benefitValue: '5', startsAt: '2020-01-01T00:00:00Z', endsAt: '2020-02-01T00:00:00Z' }]) {
+      mocks.query.mockClear().mockResolvedValue({ rows: [{ id, status: 'draft', revision: 0, ...config }] });
+      expect((await request(app()).post(path).auth('token', { type: 'bearer' }).send({ revision: 0 })).status).toBe(400);
+      expect(mocks.query).toHaveBeenCalledTimes(1);
+    }
   });
   it('salva cada coluna especial e rejeita combinações ambíguas', async () => {
     for (const priceColumn of ['0', '-1', '-2', '3%', '5%']) {
