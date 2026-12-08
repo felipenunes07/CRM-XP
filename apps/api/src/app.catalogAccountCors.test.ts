@@ -8,12 +8,23 @@ const catalogOrigin = "https://www.xpfactory.com.br";
 describe("catalog account origins through the full API", () => {
   it.each([
     [catalogOrigin, "/api/catalog-account/orders"],
+    [catalogOrigin, "/api/catalog-account/coupons/available"],
     ["https://xpfactory.com.br", "/api/catalog-account/profile"],
   ])("accepts %s on %s and still requires a login", async (origin, path) => {
     const response = await request(app).get(path).set("Origin", origin);
     expect(response.status).toBe(401);
     expect(response.headers["access-control-allow-origin"]).toBe(origin);
     expect(response.headers["cache-control"]).toContain("no-store");
+  });
+
+  it.each(["preview", "use"])("permite POST autenticado do catálogo em cupons/%s", async action => {
+    const path = "/api/catalog-account/coupons/" + action;
+    const preflight = await request(app).options(path).set("Origin", catalogOrigin)
+      .set("Access-Control-Request-Method", "POST").set("Access-Control-Request-Headers", "authorization,content-type");
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers["access-control-allow-methods"]).toBe("POST");
+    const response = await request(app).post(path).set("Origin", catalogOrigin).send({});
+    expect(response.status).toBe(401);
   });
 
   it("allows the catalog to preflight a history request with its bearer token", async () => {

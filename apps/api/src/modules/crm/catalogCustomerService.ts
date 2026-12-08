@@ -8,7 +8,7 @@ import { recentCatalogOrders } from './catalogLoyaltyService.js';
 
 const sharedCatalogUrl = 'https://gxvxgpwdgkeskttasrfz.supabase.co';
 
-function catalogClient() {
+export function catalogClient() {
   let url = env.CATALOG_SUPABASE_URL;
   let key = env.CATALOG_SUPABASE_SERVICE_ROLE_KEY;
   if (!url && !key && getSupabaseUrl().replace(/\/$/, '') === sharedCatalogUrl) {
@@ -103,18 +103,18 @@ export async function findCatalogCustomerMatches(search: string): Promise<Catalo
 type CatalogClient = ReturnType<typeof catalogClient>;
 type CatalogAccountRecord = Pick<CatalogCustomer,
   'id' | 'full_name' | 'email' | 'phone' | 'price_tier' | 'customer_code' |
-  'price_column' | 'crm_customer_id' | 'pricing_mode' | 'contact_confirmed_at' | 'updated_at'>;
+  'price_column' | 'crm_customer_id' | 'pricing_mode' | 'contact_confirmed_at' | 'updated_at' | 'created_at'>;
 
 async function catalogAccountRecord(client: CatalogClient, id: string): Promise<CatalogAccountRecord> {
   const { data, error } = await client.from('catalog_customers')
-    .select('id,full_name,email,phone,price_tier,price_column,customer_code,crm_customer_id,pricing_mode,contact_confirmed_at,updated_at')
+    .select('id,full_name,email,phone,price_tier,price_column,customer_code,crm_customer_id,pricing_mode,contact_confirmed_at,updated_at,created_at')
     .eq('id', id).maybeSingle();
   if (error) throw new HttpError(503, 'Não foi possível consultar a conta do catálogo.');
   if (!data) throw new HttpError(401, 'Entre na sua conta novamente.');
   return data;
 }
 
-async function authenticatedCatalogAccount(token: string) {
+export async function authenticatedCatalogAccount(token: string) {
   if (!token) throw new HttpError(401, 'Entre na sua conta para continuar.');
   const client = catalogClient();
   const { data: { user }, error } = await client.auth.getUser(token);
@@ -127,6 +127,20 @@ async function authenticatedCatalogAccount(token: string) {
 function confirmedBinding(account: CatalogAccountRecord) {
   const { crm_customer_id: id, customer_code: code, contact_confirmed_at } = account;
   return id && code && contact_confirmed_at ? { id, code } : null;
+}
+
+export async function getCurrentCatalogBinding(accountId: string) {
+  return confirmedBinding(await catalogAccountRecord(catalogClient(), accountId));
+}
+
+export async function catalogCampaignSignups(start: Date, end: Date, page: number) {
+  const pageSize = 40;
+  const { data, count, error } = await catalogClient().from('catalog_customers')
+    .select('id,fullName:full_name,email,phone,createdAt:created_at', { count: 'exact' })
+    .gte('created_at', start.toISOString()).lt('created_at', end.toISOString())
+    .order('created_at', { ascending: false }).order('id').range((page - 1) * pageSize, page * pageSize - 1);
+  if (error) throw new HttpError(502, 'Não foi possível consultar os cadastros do período.');
+  return { items: data, total: count ?? 0, pageSize };
 }
 
 export async function getCatalogAccountProfile(token: string) {

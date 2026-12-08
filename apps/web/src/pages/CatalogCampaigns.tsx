@@ -1,0 +1,175 @@
+import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BarChart3, CalendarDays, ChevronLeft, Copy, Link2, Pencil, Plus, Ticket } from 'lucide-react';
+import type { CatalogCampaign, CatalogCampaignDraft, CatalogCampaignUse } from '@olist-crm/shared';
+import { api } from '../lib/api';
+import { useAuth } from '../hooks/useAuth';
+import { usePermissions } from '../hooks/usePermissions';
+import './catalogCampaigns.css';
+
+const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const prices = ['5','4','3','2','1','0','-1','-2','3%','5%'];
+function tableName(value: string) { return value.endsWith('%') ? '−' + value : Number(value) > 0 ? '+' + value : value; }
+function benefit(c: CatalogCampaign) {
+  if (!c.benefitValue || !c.benefitType) return 'Benefício a definir';
+  if (c.benefitType === 'fixed') return money.format(Number(c.benefitValue)) + ' de desconto';
+  if (c.benefitType === 'table') return 'Tabela ' + tableName(c.benefitValue);
+  return c.benefitValue.replace('.', ',') + '% de desconto';
+}
+function statusLabel(c: CatalogCampaign) {
+  if (c.status === 'draft') return 'Rascunho';
+  if (c.status === 'paused') return 'Pausada';
+  if (c.endsAt && Date.parse(c.endsAt) <= Date.now()) return 'Encerrada';
+  if (c.startsAt && Date.parse(c.startsAt) > Date.now()) return 'Agendada';
+  return 'Ativa';
+}
+function dateInput(value: string | null | undefined) {
+  if (!value) return '';
+  const dt = new Date(value);
+  return new Date(dt.getTime() - dt.getTimezoneOffset()*60_000).toISOString().slice(0,16);
+}
+const dateIso = (value: string) => value ? new Date(value).toISOString() : null;
+
+function CampaignForm({ campaign, token, onClose, onSaved }: {
+  campaign?: CatalogCampaign; token: string; onClose: () => void; onSaved: (c: CatalogCampaign) => void;
+}) {
+  const [name,setName] = useState(campaign?.name ?? '');
+  const [code,setCode] = useState(campaign?.code ?? '');
+  const [customCode,setCustomCode] = useState(Boolean(campaign));
+  const [kind,setKind] = useState<CatalogCampaignDraft['benefitType']>(campaign?.benefitType ?? null);
+  const [value,setValue] = useState(campaign?.benefitValue ?? '');
+  const [starts,setStarts] = useState(dateInput(campaign?.startsAt)), [ends,setEnds] = useState(dateInput(campaign?.endsAt));
+  const [signup,setSignup] = useState(Boolean(campaign?.signupStartsAt || campaign?.signupEndsAt));
+  const [signupStarts,setSignupStarts] = useState(dateInput(campaign?.signupStartsAt)), [signupEnds,setSignupEnds] = useState(dateInput(campaign?.signupEndsAt));
+  const save = useMutation({ mutationFn: (input: CatalogCampaignDraft) => api.saveCatalogCampaign(token,input,campaign), onSuccess: onSaved });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save.mutate({ name, code, benefitType: kind, benefitValue: value.trim().replace(',', '.') || null,
+      startsAt: dateIso(starts), endsAt: dateIso(ends), signupStartsAt: signup ? dateIso(signupStarts) : null, signupEndsAt: signup ? dateIso(signupEnds) : null });
+  }
+  return <form className="panel catalog-list campaign-form" onSubmit={submit} aria-label="Configuração do rascunho">
+    <div><span className="campaign-status">Rascunho</span><h2>{campaign ? 'Editar campanha' : 'Nova campanha'}</h2><p>Escolha o benefício e a validade. Você pode salvar agora e ativar depois.</p></div>
+    <div className="campaign-fields">
+      <label>Nome da campanha<input required maxLength={100} value={name} onChange={e => {
+        setName(e.target.value);
+        if (!customCode) setCode(e.target.value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40));
+      }} placeholder="Ex.: Live da Lili" /></label>
+      <label>Código do cupom<input required minLength={3} maxLength={40} pattern="[A-Z0-9][A-Z0-9_\-]{2,39}" value={code} onChange={e => { setCustomCode(true); setCode(e.target.value.toUpperCase()); }} placeholder="Ex.: LIVE-LILI" /></label>
+      <label>Tipo de benefício<select value={kind ?? ''} onChange={e => { setKind(e.target.value as CatalogCampaignDraft['benefitType'] || null); setValue(''); }}>
+        <option value="">Definir depois</option><option value="fixed">Desconto em reais</option><option value="percent">Desconto percentual</option><option value="table">Tabela de preços</option>
+      </select></label>
+      {kind === 'table' ? <label>Tabela da campanha<select value={value} onChange={e => setValue(e.target.value)}><option value="">Selecione a tabela</option>{prices.map(p => <option key={p} value={p}>{tableName(p)}</option>)}</select></label> :
+        kind && <label>{kind === 'fixed' ? 'Desconto em reais' : 'Desconto percentual'}<input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder={kind === 'fixed' ? 'Ex.: 25,00' : 'Ex.: 5'} /></label>}
+    </div>
+    <p className="campaign-note">Peças em promoção mantêm o preço da planilha.</p>
+    <div className="campaign-fields">
+      <label>Início da validade<input type="datetime-local" value={starts} onChange={e => setStarts(e.target.value)} /></label>
+      <label>Fim da validade<input type="datetime-local" value={ends} onChange={e => setEnds(e.target.value)} /></label>
+    </div>
+    <label className="campaign-check"><input type="checkbox" checked={signup} onChange={e => setSignup(e.target.checked)} />Oferecer automaticamente a quem se cadastrar em um período</label>
+    {signup && <div className="campaign-fields"><label>Cadastros a partir de<input type="datetime-local" value={signupStarts} onChange={e => setSignupStarts(e.target.value)} /></label><label>Cadastros até<input type="datetime-local" value={signupEnds} onChange={e => setSignupEnds(e.target.value)} /></label></div>}
+    {save.error && <p role="alert" className="inline-error">{save.error.message}</p>}
+    <div className="campaign-actions"><button type="submit" className="primary-button" disabled={save.isPending}>Salvar rascunho</button><button type="button" className="secondary-button" disabled={save.isPending} onClick={onClose}>Cancelar</button></div>
+  </form>;
+}
+
+function MatchOrder({ cid, entry, token, onClose, onSuccess }: {
+  cid: string; entry: CatalogCampaignUse; token: string; onClose: () => void; onSuccess: () => void;
+}) {
+  const [search,setSearch] = useState(''), [number,setNumber] = useState('');
+  const orders = useQuery({ queryKey: ['campaign-orders',cid,entry.id,search], queryFn: () => api.catalogCampaignOrders(token,cid,entry.id,search), enabled: !entry.orderNumber, retry: false });
+  const link = useMutation({ mutationFn: () => api.linkCatalogCampaignOrder(token,cid,entry.id,entry.orderNumber ?? number,Boolean(entry.orderNumber)), onSuccess });
+  return <div className="campaign-match">
+    {entry.orderNumber ? <p>Remover a atribuição do pedido <strong>{entry.orderNumber}</strong> a este cupom?</p> : <>
+      <p>Selecione o pedido de <strong>{entry.fullName}</strong>{orders.data && ` · ${orders.data.customerCode}`} que corresponde ao orçamento #{entry.quoteNumber}.</p>
+      <label>Buscar pedido<input value={search} maxLength={80} onChange={e => { setSearch(e.target.value); setNumber(''); }} placeholder="Número do pedido" /></label>
+      {orders.isFetching && <p role="status">Consultando vendas concluídas…</p>}
+      {orders.error && <p role="alert" className="inline-error">{orders.error.message}</p>}
+      {orders.data && (orders.data.items.length ? <label>Pedido do CRM<select value={number} onChange={e => setNumber(e.target.value)}>
+        <option value="">Selecione um pedido</option>{orders.data.items.map(o => <option key={o.number} value={o.number}>
+          {o.number} · {o.date.split('-').reverse().join('/')} · {money.format(o.totalCents/100)}
+        </option>)}</select></label> : <p>Nenhuma venda concluída disponível para esse cliente a partir do uso do cupom.</p>)}
+    </>}
+    {link.error && <p role="alert" className="inline-error">{link.error.message}</p>}
+    <div className="campaign-actions"><button className="primary-button" type="button" disabled={(!entry.orderNumber && !number) || link.isPending} onClick={() => link.mutate()}>{entry.orderNumber ? 'Remover vínculo do pedido' : 'Confirmar compra'}</button>
+      <button type="button" className="secondary-button" onClick={onClose} disabled={link.isPending}>Cancelar</button></div>
+  </div>;
+}
+function Report({ campaign, token, canManage, onClose }: { campaign: CatalogCampaign; token: string; canManage: boolean; onClose: () => void }) {
+  const [page,setPage] = useState(1), [entryId,setEntryId] = useState('');
+  const report = useQuery({ queryKey: ['campaign-report',campaign.id,page], queryFn: () => api.catalogCampaignReport(token,campaign.id,page), refetchInterval: 30_000, retry: false });
+  const data = report.data;
+  const [showSignups,setShowSignups] = useState(false), [signupPage,setSignupPage] = useState(1);
+  const signups = useQuery({ queryKey: ['campaign-signups',campaign.id,signupPage], queryFn: () => api.catalogCampaignSignups(token,campaign.id,signupPage), enabled: showSignups, retry: false });
+  return <section className="panel catalog-list campaign-report" aria-label="Resultados da campanha">
+    <button type="button" className="campaign-back" onClick={onClose}><ChevronLeft size={16}/> Campanhas</button>
+    <h2>{campaign.name}</h2><p>Resultados do cupom <strong>{campaign.code}</strong></p>
+    {report.isLoading && <p role="status">Carregando resultados…</p>}
+    {report.error && <p role="alert" className="inline-error">{report.error.message}</p>}
+    {data && <>
+      <div className="campaign-metrics"><div><strong>{data.users}</strong><span>Clientes que usaram</span></div><div><strong>{data.buyers}</strong><span>Clientes que compraram</span></div><div><strong>{data.total}</strong><span>Orçamentos com cupom</span></div></div>
+      <h3>Usos do cupom</h3>
+      {data.items.length === 0 && <p className="catalog-empty">Os clientes aparecem aqui quando aplicam o cupom a um orçamento.</p>}
+      <ul className="campaign-results">{data.items.map(u => <li key={u.id}><div className="campaign-use">
+        <div><strong>{u.fullName}</strong><small>{[u.customerCode,u.email || u.phone].filter(Boolean).join(' · ')}</small></div>
+        <div>Orçamento #{u.quoteNumber}<small>{date.format(new Date(u.usedAt))}</small>
+          <details className="campaign-ref"><summary>Ref. {u.quoteId.slice(-8)}</summary><code>{u.quoteId}</code></details></div>
+        <div>{money.format(u.totalCents/100)}<small>Desconto de {money.format(u.discountCents/100)}</small></div>
+        <div><strong>{u.saleCents !== null ? 'Compra confirmada' : u.orderNumber ? 'Venda indisponível' : 'Sem compra confirmada'}</strong>
+          {u.orderNumber && <small>Pedido {u.orderNumber}{u.saleCents !== null ? ' · ' + money.format(u.saleCents/100) : ''}</small>}</div>
+        {canManage && <button type="button" className="secondary-button" onClick={() => setEntryId(u.id)}><Link2 size={15}/>{u.orderNumber ? 'Revisar vínculo' : 'Vincular pedido'}</button>}
+      </div>{entryId === u.id && <MatchOrder cid={campaign.id} entry={u} token={token} onClose={() => setEntryId('')} onSuccess={() => { setEntryId(''); void report.refetch(); }} />}</li>)}</ul>
+      {data.total > data.pageSize && <div className="catalog-pagination"><button className="secondary-button" disabled={page===1} onClick={() => setPage(page-1)}>Anterior</button><span>Página {page}</span><button className="secondary-button" disabled={page*data.pageSize>=data.total} onClick={() => setPage(page+1)}>Próxima</button></div>}
+    </>}
+    {campaign.signupStartsAt && campaign.signupEndsAt && <section className="campaign-signups">
+      <button type="button" className="secondary-button" aria-expanded={showSignups} onClick={() => setShowSignups(!showSignups)}>Cadastros no período da campanha</button>
+      {showSignups && <><p>Contas criadas de {date.format(new Date(campaign.signupStartsAt))} até {date.format(new Date(campaign.signupEndsAt))}.</p>
+        {signups.isLoading && <p role="status">Consultando cadastros…</p>}{signups.error && <p role="alert" className="inline-error">{signups.error.message}</p>}
+        {signups.data && <><p>{signups.data.total} {signups.data.total === 1 ? 'conta criada' : 'contas criadas'}</p>
+          <ul className="campaign-results">{signups.data.items.map(s => <li key={s.id}><strong>{s.fullName}</strong> · {s.email || s.phone} · {date.format(new Date(s.createdAt))}</li>)}</ul>
+          {signups.data.total > signups.data.pageSize && <div className="catalog-pagination"><button type="button" className="secondary-button" disabled={signupPage===1} onClick={() => setSignupPage(signupPage-1)}>Anterior</button><span>Página {signupPage}</span><button type="button" className="secondary-button" disabled={signupPage*signups.data.pageSize>=signups.data.total} onClick={() => setSignupPage(signupPage+1)}>Próxima</button></div>}</>}
+      </>}
+    </section>}
+  </section>;
+}
+
+export function CatalogCampaigns() {
+  const { token,user } = useAuth();
+  const { canAccess } = usePermissions();
+  const canManage = canAccess('commercial.manage') && (user?.role === 'ADMIN' || user?.role === 'MANAGER');
+  const qc = useQueryClient();
+  const [editing,setEditing] = useState<CatalogCampaign | 'new' | null>(null);
+  const [report,setReport] = useState<CatalogCampaign | null>(null);
+  const [notice,setNotice] = useState('');
+  const campaigns = useQuery({ queryKey: ['catalog-campaigns'], queryFn: () => api.catalogCampaigns(token!), enabled: Boolean(token), retry: false });
+  function refreshed(c: CatalogCampaign) {
+    qc.setQueryData<{items: CatalogCampaign[]}>(['catalog-campaigns'], old => ({ items: [c,...(old?.items ?? []).filter(i => i.id !== c.id)] }));
+    void qc.invalidateQueries({ queryKey: ['catalog-campaigns'] });
+  }
+  const change = useMutation({ mutationFn: (c: CatalogCampaign) => api.setCatalogCampaignActive(token!,c,c.status !== 'active'), onSuccess: c => { refreshed(c); setNotice(c.status === 'active' ? 'Campanha ativada para o período escolhido.' : 'Campanha pausada.'); } });
+  if (!token) return null;
+  if (editing && canManage) return <CampaignForm campaign={editing === 'new' ? undefined : editing} token={token} onClose={() => setEditing(null)} onSaved={c => { refreshed(c); setEditing(null); setNotice('Rascunho salvo.'); }} />;
+  if (report) return <Report campaign={report} token={token} canManage={canManage} onClose={() => setReport(null)} />;
+  return <section className="panel catalog-list campaigns" aria-label="Campanhas de desconto">
+    <div className="catalog-list-header"><div><h2>Campanhas e cupons</h2><p>Acompanhe os descontos das lives e as compras que vieram de cada campanha.</p></div>
+      {canManage && <button type="button" className="primary-button" onClick={() => { setEditing('new'); setNotice(''); change.reset(); }}><Plus size={16}/>Nova campanha</button>}</div>
+    {notice && <p role="status" className="catalog-saved">{notice}</p>}
+    {(campaigns.error || change.error) && <p role="alert" className="inline-error">{(campaigns.error || change.error)?.message}</p>}
+    {campaigns.isLoading && <p role="status">Carregando campanhas…</p>}
+    {campaigns.data?.items.length === 0 && <p className="catalog-empty">Crie uma campanha para preparar o primeiro cupom.</p>}
+    <ul className="campaign-list">{campaigns.data?.items.map(c => <li key={c.id}>
+      <div className="campaign-card-head"><div className="campaign-ticket"><Ticket size={20}/></div><div><h3>{c.name}</h3><code>{c.code}</code>
+        {c.status === 'active' && <button type="button" className="campaign-copy" aria-label={`Copiar cupom ${c.code}`} onClick={async () => {
+          try { await navigator.clipboard.writeText(c.code); setNotice(`Cupom ${c.code} copiado.`); }
+          catch { setNotice(`Copie este código para compartilhar: ${c.code}`); }
+        }}><Copy size={13}/></button>}</div><span className="campaign-status" data-status={statusLabel(c)}>{statusLabel(c)}</span></div>
+      <div className="campaign-card-body"><strong>{benefit(c)}</strong><span><CalendarDays size={15}/>{c.startsAt && c.endsAt ? `${date.format(new Date(c.startsAt))} até ${date.format(new Date(c.endsAt))}` : 'Validade a definir'}</span></div>
+      <div className="campaign-actions">
+        {canManage && c.status === 'draft' && <button type="button" className="secondary-button" onClick={() => { setEditing(c); setNotice(''); change.reset(); }}><Pencil size={15}/>Editar rascunho</button>}
+        {canManage && <button type="button" className="secondary-button" disabled={change.isPending || (c.status !== 'active' && !(c.benefitValue && c.startsAt && c.endsAt))} onClick={() => {setNotice('');change.mutate(c);}}>{c.status === 'active' ? 'Pausar campanha' : 'Ativar campanha'}</button>}
+        <button type="button" className="secondary-button" onClick={() => setReport(c)}><BarChart3 size={15}/>Ver resultados</button>
+      </div>
+    </li>)}</ul>
+  </section>;
+}

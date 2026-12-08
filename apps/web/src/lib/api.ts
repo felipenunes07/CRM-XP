@@ -1,4 +1,5 @@
 import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerPage, CatalogCustomerUpdate, CatalogLoyaltyPreview, CatalogLoyaltyRules, CatalogLoyaltySettings } from "@olist-crm/shared";
+import type { CatalogCampaign, CatalogCampaignDraft, CatalogCampaignOrder, CatalogCampaignReport, CatalogCampaignSignups } from '@olist-crm/shared';
 import type {
   ReturnCatalogProduct,ReturnExecutionInputMap,ReturnBatchInput,ReturnFactoryAvailable,ReturnFactoryBatch,ReturnFactoryBatchList,
   AutomationActivityQuery, AutomationActivityResponse,
@@ -536,6 +537,33 @@ export const api = {
     const params = new URLSearchParams({ search: query.search, unlinked: String(query.unlinked), page: String(query.page) });
     if (query.table) params.set('table', query.table);
     return request<CatalogCustomerPage>(`/api/catalog-customers?${params}`, { cache: 'no-store' }, token);
+  },
+  catalogCampaigns(token: string) {
+    return request<{ items: CatalogCampaign[] }>('/api/catalog-customers/campaigns', { cache: 'no-store' }, token);
+  },
+  saveCatalogCampaign(token: string, input: CatalogCampaignDraft, existing?: Pick<CatalogCampaign,'id'|'revision'>) {
+    return request<CatalogCampaign>(`/api/catalog-customers/campaigns${existing ? '/' + existing.id : ''}`, {
+      method: existing ? 'PATCH' : 'POST', body: JSON.stringify({ ...input, revision: existing?.revision }),
+    }, token);
+  },
+  setCatalogCampaignActive(token: string, campaign: CatalogCampaign, active: boolean) {
+    return request<CatalogCampaign>(`/api/catalog-customers/campaigns/${campaign.id}/${active ? 'activate' : 'pause'}`, {
+      method: 'POST', body: JSON.stringify({ revision: campaign.revision }),
+    }, token);
+  },
+  catalogCampaignReport(token: string, id: string, page: number) {
+    return request<CatalogCampaignReport>(`/api/catalog-customers/campaigns/${id}/uses?page=${page}`, { cache: 'no-store' }, token);
+  },
+  catalogCampaignSignups(token: string, id: string, page: number) {
+    return request<CatalogCampaignSignups>(`/api/catalog-customers/campaigns/${id}/signups?page=${page}`, { cache: 'no-store' }, token);
+  },
+  catalogCampaignOrders(token: string, id: string, useId: string, search: string) {
+    return request<{items: CatalogCampaignOrder[]; customerCode: string}>(`/api/catalog-customers/campaigns/${id}/uses/${useId}/orders?${new URLSearchParams({search})}`, { cache: 'no-store' }, token);
+  },
+  linkCatalogCampaignOrder(token: string, id: string, useId: string, orderNumber: string, remove = false) {
+    return request<void>(`/api/catalog-customers/campaigns/${id}/uses/${useId}/order`, {
+      method: remove ? 'DELETE' : 'POST', body: JSON.stringify({ orderNumber }),
+    }, token);
   },
   catalogCustomerMatches(token: string, search: string, signal: AbortSignal) {
     return request<CatalogCustomerMatch[]>(`/api/catalog-customers/matches?${new URLSearchParams({ search })}`, { signal }, token);

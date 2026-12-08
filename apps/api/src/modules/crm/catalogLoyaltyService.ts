@@ -48,14 +48,17 @@ export async function setCatalogLoyaltySettings(rules: CatalogLoyaltyRules, revi
 const localTodaySql = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
 
 // A situação atual do Olist pode estar ausente de uma venda conciliada com o histórico.
-const catalogOrdersSql = `
+// Arguments are SQL expressions supplied by these modules, never request values.
+export function catalogOrdersForBindingSql(id = '$1::uuid', code = '$2', orderNumber?: string) {
+  return `
   SELECT chosen.id, chosen.order_number, chosen.order_date, chosen.total_amount, chosen.item_count
   FROM (
     SELECT DISTINCT ON (o.order_number)
       o.id, o.order_number, o.order_date, o.total_amount, o.item_count, o.source_system, o.status
     FROM orders o
     JOIN customers c ON c.id = o.customer_id AND c.customer_code = o.customer_code
-    WHERE c.id = $1::uuid AND c.customer_code = $2 AND o.order_date <= ${localTodaySql}
+    WHERE c.id = ${id} AND c.customer_code = ${code} AND o.order_date <= ${localTodaySql}
+      ${orderNumber ? `AND o.order_number = ${orderNumber}` : ''}
       AND o.source_system IN ('olist_v2', 'supabase_2026', 'history_xls')
     ORDER BY o.order_number,
       CASE o.source_system WHEN 'olist_v2' THEN 0 WHEN 'supabase_2026' THEN 1 ELSE 2 END,
@@ -67,11 +70,13 @@ const catalogOrdersSql = `
       SELECT 1
       FROM resolved_sales_raw current_sale
       WHERE current_sale.source_system = 'olist_v2' AND current_sale.order_number = chosen.order_number
-        AND current_sale.customer_code = $2
+        AND current_sale.customer_code = ${code}
         AND current_sale.sale_date BETWEEN chosen.order_date - 31 AND chosen.order_date + 31
         AND lower(trim(COALESCE(current_sale.order_status, ''))) <> 'enviado'
     )
 `;
+}
+const catalogOrdersSql = catalogOrdersForBindingSql();
 
 export async function previewCatalogLoyalty(
   binding: { id: string; code: string }, rules: CatalogLoyaltyRules,

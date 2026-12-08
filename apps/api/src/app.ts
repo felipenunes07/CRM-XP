@@ -811,7 +811,9 @@ export function createApp() {
     cors<express.Request>((request, callback) => {
       const origin = request.get("Origin");
       const catalogRead = /^\/api\/catalog-account\/(profile|orders)\/?$/i.test(request.path);
-      const allowed = catalogRead ? isCatalogAccountOrigin(origin) : isAllowedCorsOrigin(origin);
+      const couponRead = /^\/api\/catalog-account\/coupons\/available\/?$/i.test(request.path);
+      const couponWrite = /^\/api\/catalog-account\/coupons\/(preview|use)\/?$/i.test(request.path);
+      const allowed = catalogRead || couponRead || couponWrite ? isCatalogAccountOrigin(origin) : isAllowedCorsOrigin(origin);
       if (!allowed) {
         callback(new HttpError(403, "Origem não autorizada."));
         return;
@@ -819,7 +821,8 @@ export function createApp() {
       callback(null, {
         origin: true,
         credentials: true,
-        ...(catalogRead && { methods: ["GET", "HEAD"] }),
+        ...((catalogRead || couponRead) && { methods: ["GET", "HEAD"] }),
+        ...(couponWrite && { methods: ["POST"] }),
       });
     }),
   );
