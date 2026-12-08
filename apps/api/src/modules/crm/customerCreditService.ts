@@ -31,7 +31,7 @@ const CUSTOMER_CREDIT_SOURCE_TYPE = "customer_credit_xlsx";
 const CUSTOMER_CREDIT_SHEET_NAME = "RESUMO";
 const CUSTOMER_CREDIT_LOCK_NS = 8201;
 const CUSTOMER_CREDIT_LOCK_KEY = 1;
-const CUSTOMER_CREDIT_PARSER_VERSION = 8;
+const CUSTOMER_CREDIT_PARSER_VERSION = 9;
 const CUSTOMER_CREDIT_DETAIL_INSERT_CHUNK_SIZE = 5000;
 const RISK_PRIORITY: Record<CustomerCreditRiskLevel, number> = {
   CRITICO: 0,
@@ -489,12 +489,11 @@ function normalizeWorkbookRow(row: Record<string, unknown>): ParsedCustomerCredi
     return null;
   }
 
-  const sourceDisplayName = normalizeText(String(row["客户"] ?? "")) || null;
-  const balanceAmount = safeNumber(row[" Devedor/未付 "]);
+  const sourceDisplayName = normalizeText(String(readWorkbookValue(row, "Cliente", ["客户"]) ?? "")) || null;
   const creditLimit = safeNumber(row[" CREDITO "]);
   const rawObservation = normalizeText(String(row.OBS ?? ""));
   const riskLevel = normalizeRiskLevel(row[" Grau de risco "] ?? row["Grau de Risco"]);
-  const resolvedBalanceAmount = safeNumber(readWorkbookValue(row, " Devedor/æœªä»˜ ", ["devedor/"]));
+  const resolvedBalanceAmount = safeNumber(readWorkbookValue(row, "Devedor", ["devedor/"]));
   const resolvedLastOrderDate = parseCustomerCreditDate(
     readWorkbookValue(row, "Ãšltima data de pedido", ["data de pedido"]),
   );
@@ -958,11 +957,14 @@ export async function parseCustomerCreditWorkbook(
 
   const sheet = workbook.Sheets[actualSheetName];
 
-  const rows = XLSX.utils
-    .sheet_to_json<Record<string, unknown>>(sheet!, {
+  const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet!, {
       defval: null,
       raw: false,
-    })
+    });
+  if (rawRows.length && readWorkbookValue(rawRows[0]!, "Devedor", ["devedor/"]) === undefined) {
+    throw new HttpError(400, "A aba RESUMO não contém a coluna Devedor. O saldo anterior foi preservado.");
+  }
+  const rows = rawRows
     .map((row) => normalizeWorkbookRow(row))
     .filter((row): row is ParsedCustomerCreditRow => Boolean(row));
   const orders = parseCustomerCreditOrders(workbook.Sheets.OUT);

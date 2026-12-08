@@ -47,9 +47,9 @@ const viewTabs = [
   },
   {
     value: "creditPayment" as const,
-    label: "Credito & Pagamento",
-    helper: "Cobranças, limites e vencimentos da carteira.",
-    title: "Financeiro",
+    label: "Crédito e dívidas",
+    helper: "Consulte o limite, o crédito disponível e quanto cada cliente está devendo.",
+    title: "Crédito e dívidas por cliente",
   },
   {
     value: "defectsReturn" as const,
@@ -438,6 +438,7 @@ export function CustomersPage() {
     onSuccess: (payload) => {
       queryClient.setQueryData(["customer-credit-overview"], payload);
       void queryClient.invalidateQueries({ queryKey: ["customer-credit-detail"] });
+      void queryClient.invalidateQueries({ queryKey: ["customer-billing-alerts"] });
       
       if (payload.snapshot) {
         const fileName = payload.snapshot.sourceFileName;
@@ -1257,6 +1258,7 @@ export function CustomersPage() {
               rows={creditOverviewQuery.data.linkedRows}
               report={billingReportQuery.data?.report ?? null}
               isReportLoading={billingReportQuery.isLoading}
+              isReportError={billingReportQuery.isError}
               snapshot={creditOverviewQuery.data.snapshot}
               selectedCodes={selectedCreditCodes}
               onToggleRow={toggleCreditCode}

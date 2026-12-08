@@ -108,8 +108,14 @@ describe("aba Credito & Pagamento simples", () => {
   const membership = cardMembership(report);
   const base = { card: "all" as const, search: "", seller: "", period: "all" as const, sort: "debt" as const, today: "2026-10-02" };
 
-  it("lista so quem deve, da maior divida para a menor", () => {
-    expect(filterCreditSimpleRows(all, membership, base).map(({ row }) => row.customerCode)).toEqual(["CL034", "CL002", "CL500", "CL1214"]);
+  it("lists all clients, including unused credit, from highest debt to lowest", () => {
+    expect(filterCreditSimpleRows(all, membership, base).map(({ row }) => row.customerCode)).toEqual(["CL034", "CL002", "CL500", "CL1214", "CL600"]);
+    expect(filterCreditSimpleRows(all, membership, { ...base, search: "Nao deve" })[0]?.row.creditLimit).toBe(10000);
+  });
+
+  it("keeps a separate debt filter, including debts below one real", () => {
+    const withSmallDebt = buildCreditSimpleRows([...rows, creditRow("CL601", "Centavos", 0.5)], report);
+    expect(filterCreditSimpleRows(withSmallDebt, membership, { ...base, card: "owing" }).map(({ row }) => row.customerCode)).toEqual(["CL034", "CL002", "CL500", "CL1214", "CL601"]);
   });
 
   it("cards filtram pelo mesmo calculo da cobranca", () => {
@@ -146,7 +152,7 @@ describe("aba Credito & Pagamento simples", () => {
         />
       </MemoryRouter>,
     );
-    for (const text of ["Todos devendo", "Estourou o limite", "Vencido", "Sem crédito", "Passou do crédito", "Perto do limite"]) {
+    for (const text of ["Todos os clientes", "Todos devendo", "Estourou o limite", "Vencido", "Sem crédito", "Passou do crédito", "Perto do limite", "Disponível"]) {
       expect(html).toContain(text);
     }
     expect(html).toContain("Quem vendeu: todas");
@@ -155,7 +161,23 @@ describe("aba Credito & Pagamento simples", () => {
     expect(html).toContain("Suelen");
     expect(html).toContain("há 34 dia(s)");
     expect(html).toContain("Editar");
-    expect(html).not.toContain("Nao deve");
+    expect(html).toContain("Nao deve");
+  });
+
+  it("allows sales to consult credit without showing financial edit actions", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><CreditPaymentSimpleView
+      rows={rows} report={null} isReportLoading={false} isReportError snapshot={null}
+      selectedCodes={new Set()} onToggleRow={() => undefined} onSetSelection={() => undefined}
+      onExport={() => undefined} isExporting={false} exportError={false} canRefresh={false}
+      isRefreshing={false} onRefresh={() => undefined}
+    /></MemoryRouter>);
+    expect(html).toContain("Nao deve");
+    expect(html).toContain("Não foi possível calcular limites e vencimentos");
+    expect(html).toContain("Vencimento não calculado");
+    expect(html).not.toContain(">Em dia</span>");
+    expect(html).not.toContain("Editar");
+    expect(html).not.toContain("Atualizar");
+    expect(html).toContain('/clientes/financeiro/cust-CL600');
   });
 
   it("quem deve sem prazo cadastrado nao aparece como em dia", () => {

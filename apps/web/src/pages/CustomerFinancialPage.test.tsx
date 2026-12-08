@@ -223,7 +223,7 @@ describe("CustomerFinancialPageView", () => {
       </MemoryRouter>,
     );
 
-    expect(markup).toContain("Financeiro por cliente");
+    expect(markup).toContain("Crédito e dívidas por cliente");
     expect(markup).toContain("Exportar Excel");
     expect(markup).toContain("Exportar 2 cliente(s) do filtro atual");
     expect(markup).toContain("Fast Phone");

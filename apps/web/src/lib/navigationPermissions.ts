@@ -33,7 +33,7 @@ export const navigationAccessFolders: NavigationAccessFolder[] = [
     items: [
       { label: "Orçamento Fácil", path: "/clientes/orcamento-facil", permissionKey: "commercial.customers.view" },
       { label: "Todos os Clientes", path: "/clientes", permissionKey: "commercial.customers.view" },
-      { label: "Financeiro", path: "/clientes/financeiro", permissionKey: "finance.customers.view" },
+      { label: "Crédito e dívidas", path: "/clientes/financeiro", permissionKey: "finance.customers.view" },
       { label: "Clientes Novos", path: "/clientes-novos", permissionKey: "commercial.new_customers.view" },
       { label: "Reativacao", path: "/reativacao", permissionKey: "commercial.reactivation.view" },
       { label: "Embaixadores", path: "/embaixadores", permissionKey: "commercial.ambassadors.view" },

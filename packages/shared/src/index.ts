@@ -3275,6 +3275,7 @@ export const ROLE_PERMISSION_TEMPLATES: Record<"vendas" | "financeiro" | "operac
     "tasks.view",
     "dashboard.view",
     "commercial.customers.view",
+    "finance.customers.view",
     "reports.view",
     "reports.executive.view",
     "reports.attendants.view",

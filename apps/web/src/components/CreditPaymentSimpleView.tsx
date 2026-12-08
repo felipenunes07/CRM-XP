@@ -13,7 +13,7 @@ import "./creditPaymentSimple.css";
  * Clientes › Financeiro.
  */
 
-export type CreditCardKey = "all" | "overLimit" | "overdue" | "noCredit" | "overCredit" | "nearLimit";
+export type CreditCardKey = "all" | "owing" | "overLimit" | "overdue" | "noCredit" | "overCredit" | "nearLimit";
 export type CreditSimpleSort = "debt" | "overdue" | "recentSale";
 export type CreditSalePeriod = "all" | "7" | "30";
 
@@ -34,7 +34,8 @@ export interface CreditSimpleFilters {
 const PAGE_SIZE = 50;
 
 const CARDS: Array<{ key: CreditCardKey; label: string; tone: string }> = [
-  { key: "all", label: "Todos devendo", tone: "neutral" },
+  { key: "all", label: "Todos os clientes", tone: "neutral" },
+  { key: "owing", label: "Todos devendo", tone: "neutral" },
   { key: "overLimit", label: "Estourou o limite", tone: "danger" },
   { key: "overdue", label: "Vencido", tone: "danger" },
   { key: "noCredit", label: "Sem crédito", tone: "muted" },
@@ -55,7 +56,7 @@ function daysBetween(fromIso: string, toIso: string) {
   return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
 }
 
-/** Junta a carteira (planilha + ajustes do CRM) com o calculo da cobranca. So quem deve. */
+/** Junta a carteira (planilha + ajustes do CRM) com o calculo da cobranca. */
 export function buildCreditSimpleRows(rows: CustomerCreditRow[], report: BillingAlertReport | null): CreditSimpleRow[] {
   const billingByCode = new Map<string, BillingCustomerResult>();
   for (const group of REPORT_GROUPS) {
@@ -63,13 +64,11 @@ export function buildCreditSimpleRows(rows: CustomerCreditRow[], report: Billing
       if (!billingByCode.has(customer.customerCode)) billingByCode.set(customer.customerCode, customer);
     }
   }
-  return rows
-    .filter((row) => row.debtAmount >= 1)
-    .map((row) => ({ row, billing: billingByCode.get(row.customerCode) ?? null }));
+  return rows.map((row) => ({ row, billing: billingByCode.get(row.customerCode) ?? null }));
 }
 
 export function cardMembership(report: BillingAlertReport | null) {
-  const codes = (key: Exclude<CreditCardKey, "all">) =>
+  const codes = (key: Exclude<CreditCardKey, "all" | "owing">) =>
     new Set((report?.[key] ?? []).map((customer) => customer.customerCode));
   return {
     overLimit: codes("overLimit"),
@@ -87,7 +86,8 @@ export function filterCreditSimpleRows(
 ) {
   const needle = normalize(filters.search.trim());
   const filtered = rows.filter(({ row, billing }) => {
-    if (filters.card !== "all" && !membership[filters.card].has(row.customerCode)) return false;
+    if (filters.card === "owing" && row.debtAmount <= 0) return false;
+    if (filters.card !== "all" && filters.card !== "owing" && !membership[filters.card].has(row.customerCode)) return false;
     if (needle) {
       const haystack = normalize([row.customerCode, row.customerDisplayName, row.sourceDisplayName ?? ""].join(" "));
       if (!haystack.includes(needle)) return false;
@@ -115,6 +115,7 @@ export function filterCreditSimpleRows(
 
 function situationBadges(billing: BillingCustomerResult | null, row: CustomerCreditRow) {
   const badges: Array<{ label: string; tone: string }> = [];
+  if (!billing && row.debtAmount > 0) badges.push({ label: "Vencimento não calculado", tone: "muted" });
   if (billing?.status && /golpe|desativado/i.test(billing.status)) badges.push({ label: billing.status, tone: "muted" });
   if (billing?.limitLevel === "OVER_LIMIT") badges.push({ label: "Estourou o limite", tone: "danger" });
   if (billing?.limitLevel === "OVER_CREDIT") badges.push({ label: "Passou do crédito", tone: "warning" });
@@ -122,6 +123,9 @@ function situationBadges(billing: BillingCustomerResult | null, row: CustomerCre
   if (billing?.limitLevel === "NEAR_LIMIT") badges.push({ label: "Perto do limite", tone: "attention" });
   if (billing?.hasOverdue) badges.push({ label: "Vencido", tone: "danger" });
   // Sem PRAZO na planilha nao da para dizer que esta em dia.
+  if (!badges.length && row.debtAmount <= 0) {
+    badges.push({ label: "Sem dívida", tone: "success" });
+  }
   if (!badges.length) {
     badges.push(billing?.missingPaymentTerm ? { label: "Sem prazo", tone: "muted" } : { label: "Em dia", tone: "success" });
   }
@@ -141,6 +145,7 @@ export function CreditPaymentSimpleView({
   rows,
   report,
   isReportLoading,
+  isReportError = false,
   snapshot,
   selectedCodes,
   onToggleRow,
@@ -157,6 +162,7 @@ export function CreditPaymentSimpleView({
   rows: CustomerCreditRow[];
   report: BillingAlertReport | null;
   isReportLoading: boolean;
+  isReportError?: boolean;
   snapshot: CustomerCreditSnapshotMeta | null;
   selectedCodes: Set<string>;
   onToggleRow: (code: string) => void;
@@ -208,6 +214,7 @@ export function CreditPaymentSimpleView({
     const debt = (entry: CreditSimpleRow) => entry.row.debtAmount;
     return {
       all: sumBy(null, debt),
+      owing: sumBy(new Set(allRows.filter(({ row }) => row.debtAmount > 0).map(({ row }) => row.customerCode)), debt),
       overLimit: sumBy(membership.overLimit, debt),
       overdue: sumBy(membership.overdue, (entry) => entry.billing?.overdueAmount ?? 0),
       noCredit: sumBy(membership.noCredit, debt),
@@ -237,15 +244,17 @@ export function CreditPaymentSimpleView({
             type="button"
             role="tab"
             aria-selected={card === entry.key}
+            disabled={entry.key !== "all" && entry.key !== "owing" && !report}
             className={`credit-simple-card ${entry.tone} ${card === entry.key ? "active" : ""}`}
             onClick={() => setCard(entry.key)}
           >
             <span>{entry.label}</span>
-            <strong>{formatNumber(cardStats[entry.key].count)}</strong>
-            <small>{formatCurrency(cardStats[entry.key].amount)}</small>
+            <strong>{entry.key !== "all" && entry.key !== "owing" && !report ? "—" : formatNumber(cardStats[entry.key].count)}</strong>
+            <small>{entry.key !== "all" && entry.key !== "owing" && !report ? "—" : formatCurrency(cardStats[entry.key].amount)}</small>
           </button>
         ))}
       </div>
+      {isReportError ? <div className="inline-error" role="alert">Não foi possível calcular limites e vencimentos. Os créditos e as dívidas da planilha continuam disponíveis.</div> : null}
 
       <div className="credit-simple-toolbar">
         <label className="credit-simple-search">
@@ -298,6 +307,7 @@ export function CreditPaymentSimpleView({
               <th>Cliente</th>
               <th className="is-right">Deve</th>
               <th>Crédito</th>
+              <th className="is-right">Disponível</th>
               <th>Situação</th>
               <th className="is-right">Vencido</th>
               <th>Última venda</th>
@@ -323,6 +333,7 @@ export function CreditPaymentSimpleView({
                   </td>
                   <td className="is-right is-money">{formatCurrency(row.debtAmount)}</td>
                   <td className="is-credit">{creditText(row)}</td>
+                  <td className="is-right is-money">{formatCurrency(Math.max(0, row.availableCreditAmount))}</td>
                   <td>
                     <div className="credit-simple-badges">
                       {situationBadges(billing, row).map((badge) => (
