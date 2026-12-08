@@ -1,4 +1,4 @@
-import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerPage, CatalogCustomerUpdate } from "@olist-crm/shared";
+import type { CatalogCustomer, CatalogCustomerMatch, CatalogCustomerPage, CatalogCustomerUpdate, CatalogLoyaltyPreview, CatalogLoyaltyRules, CatalogLoyaltySettings } from "@olist-crm/shared";
 import type {
   ReturnCatalogProduct,ReturnExecutionInputMap,ReturnBatchInput,ReturnFactoryAvailable,ReturnFactoryBatch,ReturnFactoryBatchList,
   AutomationActivityQuery, AutomationActivityResponse,
@@ -541,6 +541,15 @@ export const api = {
   },
   updateCatalogCustomer(token: string, id: string, input: CatalogCustomerUpdate) {
     return request<CatalogCustomer>(`/api/catalog-customers/${id}`, { method: 'PATCH', body: JSON.stringify(input) }, token);
+  },
+  catalogLoyaltySettings(token: string) {
+    return request<CatalogLoyaltySettings>('/api/catalog-customers/loyalty', { cache: 'no-store' }, token);
+  },
+  saveCatalogLoyalty(token: string, rules: CatalogLoyaltyRules, revision: number) {
+    return request<CatalogLoyaltySettings>('/api/catalog-customers/loyalty', { method: 'PUT', body: JSON.stringify({ rules, revision }) }, token);
+  },
+  previewCatalogLoyalty(token: string, rules: CatalogLoyaltyRules, customerId: string) {
+    return request<CatalogLoyaltyPreview>('/api/catalog-customers/loyalty/preview', { method: 'POST', body: JSON.stringify({ rules, customerId }) }, token);
   },
   returnQueue(token: string, query: { search: string; stage: string; mine: string; page: number;factory?:string }) {
     return request<ReturnQueue>(`/api/returns?${new URLSearchParams({ ...query, page: String(query.page) })}`, {}, token);

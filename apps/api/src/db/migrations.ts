@@ -4938,4 +4938,14 @@ export const migrations = [
   returnFinanceMigration,
   returnFinanceProjectionMigration,
   returnLegacyMigrationReview,
+  `
+  CREATE TABLE IF NOT EXISTS catalog_loyalty_settings (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+    rules JSONB NOT NULL DEFAULT '{"enabled":false,"periodDays":null,"thresholds":[]}',
+    revision INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_by UUID
+  );
+  INSERT INTO catalog_loyalty_settings (singleton) VALUES (true) ON CONFLICT DO NOTHING;
+  `,
 ];

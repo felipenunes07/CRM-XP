@@ -4,6 +4,7 @@ import { env } from '../../lib/env.js';
 import { HttpError } from '../../lib/httpError.js';
 import { pool } from '../../db/client.js';
 import { getSupabaseUrl } from '../platform/supabaseAdmin.js';
+import { getCatalogLoyaltySettings, previewCatalogLoyalty, recentCatalogOrders } from './catalogLoyaltyService.js';
 
 const sharedCatalogUrl = 'https://gxvxgpwdgkeskttasrfz.supabase.co';
 
@@ -47,12 +48,16 @@ export async function listCatalogCustomers(input: { search: string; unlinked: bo
 export async function updateCatalogCustomer(id: string, input: CatalogCustomerUpdate, actorId: string): Promise<CatalogCustomer> {
   const client = catalogClient();
   const code = input.customerCode?.trim().toUpperCase() || null;
+  let crmId: string | null = null;
   if (code) {
-    const { rows } = await pool.query('SELECT id FROM customers WHERE customer_code = $1', [code]);
-    if (!rows.length) throw new HttpError(400, 'CL não encontrado no CRM. Confira o código antes de vincular.');
+    const { rows: [customer] } = await pool.query<{ id: string }>('SELECT id FROM customers WHERE customer_code = $1', [code]);
+    if (!customer) throw new HttpError(400, 'CL não encontrado no CRM. Confira o código antes de vincular.');
+    crmId = customer.id;
   }
   const { data, error } = await client.from('catalog_customers').update({
     price_tier: input.priceTier, customer_code: code, updated_by: actorId,
+    ...(input.pricingMode ? { pricing_mode: input.pricingMode } : input.priceTier < 5 ? { pricing_mode: 'manual' } : {}),
+    ...(!code || input.confirmContact ? { crm_customer_id: crmId } : {}),
     ...(input.confirmContact ? { contact_confirmed_at: new Date().toISOString() } : {}),
   }).eq('id', id).eq('updated_at', input.updatedAt).select('*').maybeSingle();
   if (error?.message === 'catalog_contact_confirmation_required') {
@@ -82,4 +87,70 @@ export async function findCatalogCustomerMatches(search: string): Promise<Catalo
     [term, pattern, phone],
   );
   return rows;
+}
+
+type CatalogClient = ReturnType<typeof catalogClient>;
+type CatalogAccountRecord = Pick<CatalogCustomer,
+  'id' | 'full_name' | 'email' | 'phone' | 'price_tier' | 'customer_code' |
+  'crm_customer_id' | 'pricing_mode' | 'contact_confirmed_at' | 'updated_at'>;
+
+async function catalogAccountRecord(client: CatalogClient, id: string): Promise<CatalogAccountRecord> {
+  const { data, error } = await client.from('catalog_customers')
+    .select('id,full_name,email,phone,price_tier,customer_code,crm_customer_id,pricing_mode,contact_confirmed_at,updated_at')
+    .eq('id', id).maybeSingle();
+  if (error) throw new HttpError(503, 'Não foi possível consultar a conta do catálogo.');
+  if (!data) throw new HttpError(401, 'Entre na sua conta novamente.');
+  return data;
+}
+
+async function authenticatedCatalogAccount(token: string) {
+  if (!token) throw new HttpError(401, 'Entre na sua conta para continuar.');
+  const client = catalogClient();
+  const { data: { user }, error } = await client.auth.getUser(token);
+  if (error || user?.role !== 'catalog_customer') {
+    throw new HttpError(401, 'Entre na sua conta novamente.');
+  }
+  return { client, account: await catalogAccountRecord(client, user.id) };
+}
+
+function confirmedBinding(account: CatalogAccountRecord) {
+  const { crm_customer_id: id, customer_code: code, contact_confirmed_at } = account;
+  return id && code && contact_confirmed_at ? { id, code } : null;
+}
+
+export async function getCatalogAccountProfile(token: string) {
+  const { client, account } = await authenticatedCatalogAccount(token);
+  const binding = confirmedBinding(account);
+  const manual = account.pricing_mode === 'manual' || (!account.pricing_mode && account.price_tier < 5);
+  let priceTier: CatalogCustomer['price_tier'] = manual ? account.price_tier : 5;
+  if (!manual && binding) {
+    const rules = await getCatalogLoyaltySettings();
+    if (rules.enabled) {
+      const preview = await previewCatalogLoyalty(binding, rules);
+      const current = await catalogAccountRecord(client, account.id);
+      if (current.updated_at !== account.updated_at) throw new HttpError(409, 'Sua condição mudou. Atualize a conta.');
+      priceTier = preview.priceTier;
+    }
+  }
+  return {
+    id: account.id, full_name: account.full_name, email: account.email, phone: account.phone,
+    customer_code: account.customer_code, price_tier: priceTier,
+    pricing_source: manual ? 'manual' : priceTier < 5 ? 'loyalty' : 'default',
+    orders_available: Boolean(binding),
+    account_version: account.updated_at,
+  };
+}
+
+export async function getCatalogAccountOrders(token: string) {
+  const { client, account } = await authenticatedCatalogAccount(token);
+  const binding = confirmedBinding(account);
+  if (!binding) throw new HttpError(403, 'Seu cadastro ainda precisa ser vinculado pela equipe XP.');
+  const orders = await recentCatalogOrders(binding);
+  const current = await catalogAccountRecord(client, account.id);
+  const checked = confirmedBinding(current);
+  if (checked?.id !== binding.id || checked.code !== binding.code ||
+      current.contact_confirmed_at !== account.contact_confirmed_at) {
+    throw new HttpError(409, 'O vínculo da conta mudou. Abra o histórico novamente.');
+  }
+  return { orders };
 }

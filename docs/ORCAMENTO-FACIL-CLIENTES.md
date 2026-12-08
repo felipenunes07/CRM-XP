@@ -21,19 +21,21 @@ Aplicar primeiro a migração e configurar Auth conforme `docs/LOGIN-E-TABELAS-C
 
 1. O cliente se cadastra com e-mail ou telefone e senha, e avisa a equipe.
 2. Localizar por nome, loja, e-mail ou telefone. Antes de vincular ou liberar a primeira tabela diferenciada, conferir o contato por um canal que a XP já conhece e marcar a confirmação na tela.
-3. Clicar **Vincular** ou **Editar**, buscar por nome, CL, telefone ou e-mail, selecionar o cadastro correto e escolher +1 a +5. É possível configurar tabela antes de vincular o CL ou remover o vínculo depois.
+3. Clicar **Vincular** ou **Editar**, buscar por nome, CL, telefone ou e-mail e selecionar o cadastro correto. **Fixar tabela** aplica +1 a +5 manualmente. **Fidelidade automática** usa a faixa alcançada pelo cliente vinculado.
 4. Salvar. O servidor valida o CL, registra o operador e exige a versão que a tela leu. Se outro operador alterar a conta, atualizar a lista antes de tentar novamente.
 5. A tabela chega ao cliente logado em até 30 segundos ou ao voltar à janela do catálogo. É possível retornar ao Mais 5 a qualquer momento. Itens sem valor na coluna escolhida conservam o preço normal; peças com promoção conservam o preço promocional.
 
 `GET /api/catalog-customers?search=&unlinked=false&page=1` retorna páginas de 50. `PATCH /api/catalog-customers/:id` recebe `priceTier` (inteiro 1..5), `customerCode` (código existente ou null) e `updatedAt` (versão retornada na consulta). O operador é obtido da autenticação do CRM, nunca do corpo enviado.
 
-A aba **Regras comerciais** mostra as regras em uso e a futura fidelidade por volume de compras. Ainda não existe concessão automática de tabela.
+A aba **Regras comerciais** permite escolher o período, preencher faixas de faturamento e simular a tabela de um cliente antes de ativar. A configuração inicial fica desativada e sem faixas. São consideradas vendas concluídas do histórico e pedidos enviados do Olist. Registros sobrepostos contam uma vez e pedidos cancelados, em aberto ou futuros ficam de fora.
+
+Depois da conferência do contato, o vínculo fica associado ao identificador interno do cliente e libera até oito compras recentes. Vínculos antigos sem esse identificador precisam de uma nova conferência. Alterar ou remover o vínculo invalida o acesso anterior ao histórico.
 
 ## Validação
 
 - `npm run build -w @olist-crm/web`
 - `npm run build -w @olist-crm/api`
-- `npm run test -w @olist-crm/api -- src/modules/crm/catalogCustomerRoutes.test.ts src/modules/crm/catalogCustomerService.test.ts`
+- `npm run test -w @olist-crm/api -- src/modules/crm/catalogCustomerRoutes.test.ts src/modules/crm/catalogCustomerService.test.ts src/modules/crm/catalogLoyaltyService.test.ts`
 - `npm run test -w @olist-crm/web -- src/lib/navigationPermissions.test.ts`
 
-Os testes verificam acesso negado a visitantes, leitura separada da escrita, restrição de papel, payloads inválidos, operador autenticado, validação de CL e conflito de versão. O painel também foi exercitado em navegador com API simulada. A integração real depende da migração e das variáveis do projeto do catálogo; ela não foi publicada nem testada em produção nesta entrega.
+Os testes verificam regras por centavo, permissão para salvar, conflito de versão, autenticação separada e isolamento de pedidos. O CRM executa a migração de regras na inicialização. A migração que registra o vínculo verificado deve ser aplicada no Supabase do catálogo antes do deploy da API.

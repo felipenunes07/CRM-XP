@@ -1,4 +1,5 @@
 import { catalogCustomerRoutes } from "./modules/crm/catalogCustomerRoutes.js";
+import { catalogAccountRoutes } from "./modules/crm/catalogAccountRoutes.js";
 import cors from "cors";
 import express from "express";
 import { promises as fsPromises } from "node:fs";
@@ -1152,6 +1153,7 @@ export function createApp() {
     });
   });
 
+  app.use("/api/catalog-account", catalogAccountRoutes);
   app.use("/api", requireAuth);
   app.use("/api", (request, _response, next) => {
     const isTasksPath = request.path === "/tasks" || request.path.startsWith("/tasks/");
