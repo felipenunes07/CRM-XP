@@ -5,6 +5,7 @@ import type { SeparationCard, SeparationStage } from '@olist-crm/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
+import './catalogCustomers.css';
 import './catalogSeparation.css';
 
 const lanes = [
@@ -53,8 +54,8 @@ export function CatalogSeparation() {
     onSuccess:(_, {card,stage})=>setNotice(`Orçamento #${card.number} em ${lanes.find(lane=>lane.key===stage)?.title}.`),
     onSettled:()=>queryClient.invalidateQueries({queryKey:['catalog-separation']})});
   function move(card:SeparationCard, stage:SeparationStage) {setNotice('');mutation.mutate({card,stage});}
-  return <section className="panel sep-panel" aria-labelledby={heading}>
-    <div className="sep-heading"><div><h2 id={heading}>Kanban de separação</h2><p>Orçamentos recebidos no WhatsApp da loja. Atualiza a cada 10 segundos.</p></div>
+  return <section className="panel sep-panel catalog-customers-page" aria-labelledby={heading}>
+    <div className="sep-heading"><div><h1 id={heading}>Kanban de separação</h1><p>Orçamentos recebidos no WhatsApp da loja. Atualiza a cada 10 segundos.</p></div>
       <button type="button" className="secondary-button" disabled={board.isFetching} onClick={()=>void board.refetch()}><RefreshCw size={15}/> Atualizar</button></div>
     <div className="sep-toolbar"><label className="catalog-search"><Search size={17}/><input type="search" aria-label="Buscar pedido" placeholder="Buscar por cliente, pedido ou produto" value={search} maxLength={120} onChange={e=>setSearch(e.target.value)}/></label>
       <button type="button" className="sep-filter" aria-pressed={urgent} onClick={()=>{setUrgent(!urgent);setLimit(24);}}><BellRing size={15}/> Só urgentes</button>
