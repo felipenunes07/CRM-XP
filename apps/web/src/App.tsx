@@ -14,6 +14,8 @@ const ExecutiveSalesDashboardPage = lazy(async () => ({
 }));
 const AttendantsPage = lazy(async () => ({ default: (await import("./pages/AttendantsPage")).AttendantsPage }));
 const TarefasPage = lazy(() => import("./pages/TarefasPage"));
+const ReturnInvitesPage = lazy(async()=>({default:(await import("./pages/ReturnShipments")).ReturnInvitesPage}));
+const ReturnDeclaration = lazy(async () => ({default:(await import("./pages/ReturnDeclaration")).ReturnDeclaration}));
 const ReturnsPage = lazy(async () => ({ default: (await import("./pages/ReturnsPage")).ReturnsPage }));
 const CatalogSeparation = lazy(async () => ({ default: (await import("./pages/CatalogSeparation")).CatalogSeparation }));
 const CatalogCustomersPage = lazy(async () => ({ default: (await import("./pages/CatalogCustomersPage")).CatalogCustomersPage }));
@@ -87,6 +89,7 @@ const landingRoutes = [
   { path: "/relatorio-executivo", permission: "reports.executive.view" },
   { path: "/tarefas", permission: "tasks.view" },
   { path: "/trocas", permission: "returns.view" },
+  { path: "/links-de-troca", permission: "returns.invite" },
   { path: "/pipeline", permission: "commercial.pipeline.view" },
   { path: "/atendentes", permission: "reports.attendants.view" },
   { path: "/clientes", permission: "commercial.customers.view" },
@@ -141,7 +144,7 @@ function ExecutiveSalesRoute() {
 
 export default function App() {
   const { tx } = useUiLanguage();
-  const { pathname } = useLocation();
+  const { pathname,hash } = useLocation();
 
   useLayoutEffect(() => {
     applyAppZoom(pathname);
@@ -153,6 +156,7 @@ export default function App() {
   return (
     <Suspense fallback={<div className="page-loading fullscreen">{tx("Carregando tela...", "正在加载页面...")}</div>}>
       <Routes>
+        <Route path="/declarar-troca" element={<ReturnDeclaration key={hash}/>}/>
         <Route path="/login" element={<PublicOnlyRoute><LoginPage /></PublicOnlyRoute>} />
         <Route element={<ProtectedRoute />}>
           <Route path="/relatorio-executivo" element={<ExecutiveSalesRoute />} />
@@ -160,6 +164,7 @@ export default function App() {
           <Route element={<AppShell />}>
             <Route path="/acesso-negado" element={<AccessDeniedPage />} />
             <Route path="/tarefas" element={<PermissionElement permission="tasks.view"><TarefasPage /></PermissionElement>} />
+            <Route path="/links-de-troca" element={<PermissionElement permission="returns.invite"><ReturnInvitesPage/></PermissionElement>}/>
             <Route path="/trocas" element={<PermissionElement permission="returns.view"><ReturnsPage /></PermissionElement>} />
             <Route path="/" element={<DefaultLandingRoute />} />
             <Route path="/central-decisao" element={<PermissionElement permission="reports.executive.view"><DecisionCenterPage /></PermissionElement>} />

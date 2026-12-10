@@ -1,3 +1,5 @@
+import {deadlineRules} from "./returnDeadlines.js";
+import {returnDeadline} from "@olist-crm/shared";
 import { createHash,randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { ReturnCase, ReturnDetail, ReturnItem, ReturnQueue,ReturnItemChange } from "@olist-crm/shared";
@@ -136,6 +138,17 @@ export async function createReturnReceipt(payload: unknown, actor: JwtUser) {
       if (existing.request_hash !== hash) throw new HttpError(409, "Esta solicitação já foi usada para outro recebimento. Abra um novo formulário.");
       return existing.id as string;
     }
+    if(input.shipmentId){
+      const shipment=(await client.query('SELECT lines,case_id,sent_on::text AS day FROM return_customer_shipments WHERE id=$1 AND customer_id=$2 AND submitted_at IS NOT NULL FOR UPDATE',[input.shipmentId,input.customerId])).rows[0];
+      if(!shipment||shipment.case_id)throw new HttpError(409,'Declaração indisponível ou já recebida.');
+      const total=shipment.lines.reduce((n:number,p:{quantity:number})=>n+p.quantity,0);
+      const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(input.receivedAt));
+      if(day<shipment.day)throw new HttpError(400,'Recebimento anterior ao envio declarado.');
+      if(!(await returnOperators(client,'returns.manage')).some(p=>p.id===input.technicianId))throw new HttpError(400,'Escolha o técnico responsável pela conferência.');
+      const rules=await deadlineRules(client);
+      await client.query("UPDATE return_cases SET has_declaration=true,declared_quantity=$2,assignee_id=$3,due_at=(($4::date+time '23:59:59') AT TIME ZONE 'America/Sao_Paulo') WHERE id=$1",[result.rows[0].id,total,input.technicianId,returnDeadline(day,rules.triageDays,rules.weekdays)]);
+      await client.query('UPDATE return_customer_shipments SET case_id=$2 WHERE id=$1',[input.shipmentId,result.rows[0].id]);
+    }
     await record(client, result.rows[0].id, "received", input, actor);
     return result.rows[0].id as string;
   });
@@ -162,7 +175,7 @@ export async function assignReturnCase(id: string, payload: unknown, actor: JwtU
   return getReturnDetail(id);
 }
 
-async function applyItemChanges(client:PoolClient,id:string,parent:{stage:string;received_quantity:number},changes:ReturnItemChange[],version:number,actor:JwtUser) {
+export async function applyItemChanges(client:PoolClient,id:string,parent:{stage:string;received_quantity:number},changes:ReturnItemChange[],version:number,actor:JwtUser) {
   if(parent.stage!=="triage")throw new HttpError(409,"Inicie ou reabra a triagem para alterar os itens");
   const current=(await client.query("SELECT * FROM return_items WHERE case_id=$1",[id])).rows;
   let total=current.reduce((n,r)=>n+r.quantity,0);
@@ -226,6 +239,7 @@ export async function changeReturnStage(id: string, payload: unknown, actor: Jwt
       stage = "triage";
     } else if (input.action === "complete_triage") {
       if (parent.stage !== "triage") throw new HttpError(409,"A triagem não está em andamento");
+      if(parent.has_declaration&&!(await client.query('SELECT 1 FROM return_customer_shipments WHERE case_id=$1 AND checked IS NOT NULL',[id])).rowCount)throw new HttpError(409,'Conclua a conferência da declaração antes de finalizar os testes.');
       const totals = (await client.query(`SELECT COALESCE(sum(quantity),0)::int AS total,
         count(*) FILTER (WHERE outcome IN ('pending','review') OR factory_code='UNKNOWN' OR trim(model)='' OR trim(test_notes)='')::int AS pending
         FROM return_items WHERE case_id=$1`,[id])).rows[0];

@@ -150,6 +150,7 @@ import { syncOlistIncremental } from "./modules/ingestion/olistSyncService.js";
 import { importSupabase2026 } from "./modules/ingestion/supabaseImporter.js";
 import { login, verifyToken } from "./modules/platform/authService.js";
 import { requireAuth, requirePermission, requireRole } from "./modules/platform/authMiddleware.js";
+import {publicShipmentRoutes,invitationRoutes} from "./modules/returns/returnShipments.js";
 import { returnRoutes } from "./modules/returns/returnRoutes.js";
 import { subscribeMonitorMessages } from "./modules/whatsapp/whatsappMonitorBus.js";
 import {
@@ -826,6 +827,7 @@ export function createApp() {
       });
     }),
   );
+  app.use("/api/return-declaration",express.json({limit:"2mb"}));
   app.use(express.json({ limit: "100mb" }));
 
   // Diretório onde os vídeos de campanha enviados do computador são hospedados,
@@ -1159,6 +1161,7 @@ export function createApp() {
     });
   });
 
+  app.use("/api/return-declaration", publicShipmentRoutes);
   app.use("/api/catalog-account", catalogAccountRoutes);
   app.use("/api", requireAuth);
   app.use("/api", (request, _response, next) => {
@@ -1185,6 +1188,7 @@ export function createApp() {
   app.use("/api/automations", requirePermission("automations.view"));
   app.use("/api/whatsapp-campaigns", requirePermission("messages.broadcast.view"));
   app.use("/api/whatsapp-groups", requirePermission("messages.broadcast.view"));
+  app.use("/api/return-invitations",invitationRoutes);
   app.use("/api/returns", returnRoutes);
   app.use("/api/catalog-customers", catalogCustomerRoutes);
 

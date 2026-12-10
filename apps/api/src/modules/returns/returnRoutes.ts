@@ -19,8 +19,10 @@ import {pool} from '../../db/client.js';
 import {cancellationSaleSources} from './returnSaleSources.js';
 import {returnProductCatalog} from './returnProductCatalog.js';
 
+import {shipmentRoutes} from "./returnShipments.js";
 export const returnRoutes = Router();
 returnRoutes.use(requirePermission("returns.view"));
+returnRoutes.use("/shipments",shipmentRoutes);
 returnRoutes.get('/inventory-report',async(req,res)=>res.json(await returnInventoryReport(req.query)));
 returnRoutes.get('/stock',async(req,res)=>res.json(await listReturnStock(z.string().trim().max(150).parse(req.query.search??''))));
 returnRoutes.get('/wallet',requirePermission('returns.finance'),async(req,res)=>{const q=z.object({search:z.string().trim().max(150).default(''),customerId:z.string().uuid().optional(),page:z.coerce.number().int().positive().max(100000).default(1)}).parse(req.query);res.json(await listReturnWallet(q.search,q.customerId??null,q.page));});

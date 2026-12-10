@@ -1,3 +1,4 @@
+import {returnDispatchMigration} from '../apps/api/src/db/returnDispatchMigration.js';
 import {returnLegacyMigrationReview} from '../apps/api/src/db/returnLegacyMigrationReview.js';
 import {returnFinanceProjectionMigration} from '../apps/api/src/db/returnFinanceProjectionMigration.js';
 // Local-only fixture server: real CRM routes, isolated PostgreSQL, no workers or messages.
@@ -55,6 +56,7 @@ await pool.query('ALTER TABLE resolved_sales_raw ADD COLUMN IF NOT EXISTS source
 await pool.query('CREATE TABLE IF NOT EXISTS customer_identity_corrections(source_customer_code text,canonical_customer_code text)');
 await pool.query(returnFinanceProjectionMigration);
 if (!(await pool.query("SELECT to_regclass('return_legacy_migration_reviews') AS name")).rows[0].name) await pool.query(returnLegacyMigrationReview);
+if (!(await pool.query("SELECT to_regclass('return_customer_shipments') AS name")).rows[0].name) await pool.query(returnDispatchMigration);
 const port=Number(process.env.RETURN_PREVIEW_PORT??15439);
 if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid local preview port');
 const server=createApp().listen(port,"127.0.0.1",()=>console.log(`Returns preview API: http://127.0.0.1:${port} (isolated test database)`));

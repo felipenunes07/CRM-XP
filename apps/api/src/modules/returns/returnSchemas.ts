@@ -6,6 +6,7 @@ const quantity = z.number().int().min(1).max(100000);
 const timestamp = z.string().datetime({ offset: true });
 export const returnIdSchema = z.string().uuid();
 export const receiptSchema = z.object({
+  shipmentId:returnIdSchema.optional(), technicianId:returnIdSchema.optional(),
   requestId: returnIdSchema,
   customerId: returnIdSchema,
   receivedAt: timestamp.refine(value => new Date(value).getTime() <= Date.now() + 60000, "Recebimento não pode estar no futuro"),

@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {automaticallyReconcileReturnLegacy} from './returnLegacyMigrationService.js';
+import {returnDispatchMigration} from '../../db/returnDispatchMigration.js';
 import {returnLegacyMigrationReview} from '../../db/returnLegacyMigrationReview.js';
 import {returnFinanceProjectionMigration} from '../../db/returnFinanceProjectionMigration.js';
 import express from "express";
@@ -34,6 +35,8 @@ import {returnFinanceMigration} from '../../db/returnFinanceMigration.js';
 import {getReturnFinancialContributions,deriveReturnContribution} from './returnFinancialProjection.js';
 import {sendWhatsappInstanceTextMessage} from '../whatsapp/evolutionService.js';
 import { HttpError } from "../../lib/httpError.js";
+import {invitationRoutes,publicShipmentRoutes} from './returnShipments.js';
+import {returnDeadline} from '@olist-crm/shared';
 import { returnRoutes } from "./returnRoutes.js";
 
 const operatorId = "10000000-0000-4000-8000-000000000001";
@@ -46,6 +49,8 @@ app.use((req,_res,next) => {
   if(req.headers.authorization==='Bearer technician')req.user={id:'10000000-0000-4000-8000-000000000002',name:'Técnico de teste',email:'tech@test.invalid',role:'SELLER',appRole:'viewer',permissions:['returns.view','returns.manage']};
   next();
 });
+app.use("/invite",invitationRoutes);
+app.use("/declaration",publicShipmentRoutes);
 app.use("/api/returns",returnRoutes);
 app.use((error: unknown,_req: express.Request,res: express.Response,_next: express.NextFunction) => {
   res.status(error instanceof HttpError ? error.statusCode : error instanceof z.ZodError ? 400 : 500).json({ message: String(error) });
@@ -170,6 +175,7 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
     await pool.query(returnFinanceMigration);
     await pool.query(returnFinanceProjectionMigration);
     await pool.query(returnLegacyMigrationReview);
+    await pool.query(returnDispatchMigration);
   });
   beforeEach(async () => {
     await redis.del('crm:customer_credit:overview:v4');
@@ -183,6 +189,49 @@ describe.runIf(Boolean(process.env.RETURN_WORKFLOW_TEST_DATABASE_URL))("return w
   });
   afterAll(async () => { await pool.query("DROP SCHEMA returns_workflow_test CASCADE");await pool.end(); });
 
+  it('validates the selected purchase, the warranty boundary and a one-time declaration',async()=>{
+    grants=['returns.invite'];
+    const issue=await request(app).post('/invite').set('Authorization','Bearer operator').send({customerId});
+    expect(issue.status).toBe(200);
+    const token=issue.body.token, purchase={order:'PED-123',model:'Tela A20',sku:'A20',date:'2026-11-06'};
+    await pool.query("INSERT INTO resolved_sales_raw VALUES('CL-TESTE','A20',2,99,'supabase_2026','2026-11-06','PED-123','VALID','Tela A20','CL-TESTE')");
+    await pool.query('UPDATE return_deadline_rules SET weekdays=true,warranty_days=1 WHERE singleton');
+    try{
+      // Friday + one weekday = Monday. The shipment date, not the receiving date, decides the cutoff.
+      expect(returnDeadline(purchase.date,1,true)).toBe('2026-11-09');
+      const body={token,sentOn:'2026-11-10',lines:[{model:'Tela A20',defect:'Sem imagem',quantity:1,lot:'',purchase}]};
+      const send=(payload:object)=>request(app).post('/declaration/submit').send(payload);
+      expect((await send(body)).status).toBe(400);
+      body.sentOn='2026-11-09';
+      expect((await send(body)).status).toBe(200);
+      expect((await send(body)).status).toBe(200);
+      expect((await send({...body,sentOn:'2026-11-08'})).status).toBe(409);
+      expect((await request(app).post('/declaration/purchases').send({token,search:'A20'})).status).toBe(409);
+      expect((await get('/shipments')).status).toBe(403);
+    }finally{await pool.query('UPDATE return_deadline_rules SET weekdays=false,warranty_days=NULL WHERE singleton');}
+  });
+  it('checks an assigned shipment as the technician without losing the original declaration',async()=>{
+    const tech='10000000-0000-4000-8000-000000000002';
+    const issued=await pool.query("INSERT INTO return_customer_shipments(customer_id,issued_by,token_hash,sent_on,submitted_at,lines) VALUES($1,$2,$3,'2026-11-01',NOW(),$4) RETURNING id",[customerId,operatorId,crypto.randomUUID(),JSON.stringify([{model:'A20',quantity:3,defect:'Sem imagem',purchase:null,lot:''}])]);
+    const input={...receipt(2),declaredQuantity:3,technicianId:tech,shipmentId:issued.rows[0].id};
+    const received=await post('',input);
+    expect(received.status,received.body.message).toBe(201);
+    const id=received.body.id;
+    expect((await post('',input)).body.id).toBe(id);
+    expect((await post('',{...input,requestId:crypto.randomUUID()})).status).toBe(409);
+    const started=await post('/'+id+'/actions',{action:'start_triage',version:received.body.version});
+    expect(started.status,started.body.message).toBe(200);
+    const check={requestId:crypto.randomUUID(),version:started.body.version,parts:[{model:'A20',quantity:2,note:'Faltou uma peça',vv:true}]};
+    expect((await post('/shipments/case/'+id+'/check',check)).status).toBe(403);
+    const checkAsTech=(data:object)=>request(app).post('/api/returns/shipments/case/'+id+'/check').set('Authorization','Bearer technician').send(data);
+    expect((await checkAsTech({...check,parts:[{...check.parts[0],note:''}]})).status).toBe(400);
+    const saved=await checkAsTech(check);
+    expect(saved.status,saved.body.message).toBe(200);
+    expect(saved.body.items[0]).toMatchObject({manufacturer:'VV',quantity:2,customerReportedDefect:'Sem imagem'});
+    expect((await checkAsTech(check)).body.version).toBe(saved.body.version);
+    const shipment=await get('/shipments/case/'+id);
+    expect(shipment.body.lines[0].quantity).toBe(3);expect(shipment.body.checked[0].quantity).toBe(2);
+  });
   it("requires access for reads, writes and private attachments", async () => {
     expect((await request(app).get("/api/returns")).status).toBe(401);
     grants=[];expect((await get("")).status).toBe(403);
