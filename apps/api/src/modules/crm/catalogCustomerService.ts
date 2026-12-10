@@ -5,7 +5,7 @@ import { HttpError } from '../../lib/httpError.js';
 import { pool } from '../../db/client.js';
 import { getSupabaseUrl } from '../platform/supabaseAdmin.js';
 import { recentCatalogOrders } from './catalogLoyaltyService.js';
-import { activeCatalogCoupon } from './catalogCouponSelection.js';
+import { activeCatalogCoupon, usableCampaignSql } from './catalogCouponSelection.js';
 
 const sharedCatalogUrl = 'https://gxvxgpwdgkeskttasrfz.supabase.co';
 
@@ -48,7 +48,15 @@ export async function listCatalogCustomers(input: { search: string; unlinked: bo
   const { data, count, error } = await query.order('created_at', { ascending: false }).order('id')
     .range((input.page - 1) * 50, input.page * 50 - 1);
   if (error) throw new HttpError(502, 'Não foi possível consultar os cadastros do Orçamento Fácil.');
-  return { items: await withCustomerNames(data as CatalogCustomer[]), total: count || 0, page: input.page, pageSize: 50 };
+  const items = await withCustomerNames(data as CatalogCustomer[]);
+  if (items.length) {
+    const { rows } = await pool.query(`SELECT s.account_id, c.code, c.benefit_value AS "column", c.ends_at AS "endsAt"
+      FROM catalog_coupon_selections s JOIN catalog_campaigns c ON c.id=s.campaign_id
+      WHERE s.account_id=ANY($1::uuid[]) AND ${usableCampaignSql}`, [items.map(item => item.id)]);
+    const coupons = new Map(rows.map(({account_id, code, column, endsAt}) => [account_id, {code, column, endsAt}]));
+    for (const item of items) item.activeCoupon = coupons.get(item.id);
+  }
+  return { items, serverNow: new Date().toISOString(), total: count || 0, page: input.page, pageSize: 50 };
 }
 
 export async function updateCatalogCustomer(id: string, input: CatalogCustomerUpdate, actorId: string): Promise<CatalogCustomer> {

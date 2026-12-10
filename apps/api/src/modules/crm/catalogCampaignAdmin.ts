@@ -4,8 +4,10 @@ import { catalogCampaignTables, type CatalogCampaign, type CatalogCampaignReport
 import { pool } from '../../db/client.js';
 import { HttpError } from '../../lib/httpError.js';
 import { requirePermission, requireRole } from '../platform/authMiddleware.js';
-import { catalogCampaignSignups, getCurrentCatalogBinding } from './catalogCustomerService.js';
+import { catalogClient, catalogCampaignSignups, getCurrentCatalogBinding } from './catalogCustomerService.js';
 import { catalogOrdersForBindingSql } from './catalogLoyaltyService.js';
+
+import { describeQuoteLines, storedItems } from './catalogQuoteLines.js';
 
 export const catalogCampaignAdminRoutes = Router();
 const manage = [requirePermission('commercial.manage'), requireRole(['ADMIN', 'MANAGER'])];
@@ -19,7 +21,8 @@ const draft = z.object({
   benefitValue: z.enum(catalogCampaignTables).nullable().default(null),
   startsAt: date, endsAt: date, signupStartsAt: date, signupEndsAt: date,
 });
-const columns = `id,name,code,status,benefit_type AS "benefitType",benefit_value AS "benefitValue",
+const liveLocalSql = `to_char(live_started_at AT TIME ZONE 'America/Sao_Paulo','YYYY-MM-DD"T"HH24:MI')`;
+const columns = `id,name,code,status,${liveLocalSql} AS "liveLocal",benefit_type AS "benefitType",benefit_value AS "benefitValue",
   starts_at AS "startsAt",ends_at AS "endsAt",signup_starts_at AS "signupStartsAt",signup_ends_at AS "signupEndsAt",revision`;
 const wrap = (fn: RequestHandler): RequestHandler => async (req, res, next) => {
   try { await fn(req, res, next); } catch (error) {
@@ -104,24 +107,70 @@ catalogCampaignAdminRoutes.get('/:id/signups', wrap(async (req, res) => {
   if (!c?.signup_starts_at || !c.signup_ends_at) throw new HttpError(400, 'Esta campanha não possui um intervalo de novos cadastros.');
   res.json(await catalogCampaignSignups(c.signup_starts_at, c.signup_ends_at, page));
 }));
+catalogCampaignAdminRoutes.put('/:id/live-time', ...manage, wrap(async (req, res) => {
+  const local = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).refine(value => {
+    const ts = Date.parse(value + 'Z');
+    return Number.isFinite(ts) && new Date(ts).toISOString().slice(0,16) === value;
+  }).nullable();
+  const { value, previous } = z.object({ value: local, previous: local }).strict().parse(req.body);
+  const { rows } = await pool.query(`UPDATE catalog_campaigns SET live_started_at=$2::timestamp AT TIME ZONE 'America/Sao_Paulo'
+    WHERE id=$1 AND ${liveLocalSql} IS NOT DISTINCT FROM $3 RETURNING ${columns}`, [uuid.parse(req.params.id), value, previous]);
+  if (!rows.length) throw conflict();
+  res.json(rows[0]);
+}));
+
+catalogCampaignAdminRoutes.get('/live-slots', wrap(async (_req, res) => {
+  const { rows } = await pool.query(`WITH lives AS (
+    SELECT c.id, c.live_started_at AT TIME ZONE 'America/Sao_Paulo' AS local_start,
+      (SELECT COUNT(*) FROM catalog_coupon_claims WHERE campaign_id=c.id) AS activations,
+      COUNT(u.id) AS quotes, COUNT(DISTINCT u.account_id) FILTER (WHERE sale.total_amount>0) AS buyers
+    FROM catalog_campaigns c LEFT JOIN catalog_coupon_uses u ON u.campaign_id=c.id
+    LEFT JOIN LATERAL (${attributedOrder}) sale ON u.order_number IS NOT NULL
+      AND sale.order_date >= (u.used_at AT TIME ZONE 'America/Sao_Paulo')::date
+    WHERE c.status <> 'draft' AND c.ends_at <= now() AND c.live_started_at <= c.ends_at
+    GROUP BY c.id
+  ) SELECT extract(dow from local_start)::int AS weekday, extract(hour from local_start)::int AS hour,
+    COUNT(*)::int AS lives, SUM(activations)::int AS activations, SUM(quotes)::int AS quotes, SUM(buyers)::int AS buyers
+    FROM lives GROUP BY weekday,hour ORDER BY SUM(buyers)::numeric/COUNT(*) DESC,COUNT(*) DESC,weekday,hour`);
+  res.json({items: rows});
+}));
+
 catalogCampaignAdminRoutes.get('/:id/uses', wrap(async (req, res) => {
   const id = uuid.parse(req.params.id);
   const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
   const pageSize = 40;
   const { rows: [result] } = await pool.query<CatalogCampaignReport>(`WITH outcomes AS (
     SELECT u.id,u.account_id,u.full_name AS "fullName",u.email,u.phone,COALESCE(u.order_customer_code,u.customer_code) AS "customerCode",
-      u.quote_number AS "quoteNumber",u.quote_id AS "quoteId",u.used_at AS "usedAt",u.discount_cents AS "discountCents",u.total_cents AS "totalCents",
+      u.share_requested_at AS "shareRequestedAt", u.quote_number AS "quoteNumber",u.quote_id AS "quoteId",u.used_at AS "usedAt",u.discount_cents AS "discountCents",u.total_cents AS "totalCents",
       u.order_number AS "orderNumber",(sale.total_amount*100)::bigint AS "saleCents"
     FROM catalog_coupon_uses u LEFT JOIN LATERAL (${attributedOrder}) sale ON u.order_number IS NOT NULL
       AND sale.total_amount > 0 AND sale.order_date >= (u.used_at AT TIME ZONE 'America/Sao_Paulo')::date
     WHERE u.campaign_id=$1
-  ) SELECT COUNT(*)::int AS total, COUNT(DISTINCT account_id)::int AS users,
+  ) SELECT COUNT(*)::int AS total, COUNT(DISTINCT account_id)::int AS users, COALESCE(sum("totalCents"),0)::text AS "quotedCents",
     (SELECT COUNT(*)::int FROM catalog_coupon_claims WHERE campaign_id=$1) AS "claimedAccounts",
     COUNT(DISTINCT account_id) FILTER (WHERE "saleCents" > 0)::int AS buyers,
     COALESCE((SELECT jsonb_agg(to_jsonb(p) - 'account_id' ORDER BY p."usedAt" DESC,p.id) FROM
       (SELECT * FROM outcomes ORDER BY "usedAt" DESC,id LIMIT $2 OFFSET $3) p),'[]'::jsonb) AS items FROM outcomes`,
     [id, pageSize, (page - 1)*pageSize]);
   res.json({ ...result, page, pageSize });
+}));
+
+catalogCampaignAdminRoutes.get('/:id/uses/:useId/items', wrap(async (req, res) => {
+  const { rows: [use] } = await pool.query(`SELECT u.quote_lines, u.quote_id, u.quote_number, u.total_cents, u.subtotal_cents, c.code
+    FROM catalog_coupon_uses u JOIN catalog_campaigns c ON c.id=u.campaign_id
+    WHERE u.campaign_id=$1 AND u.id=$2`, [uuid.parse(req.params.id), uuid.parse(req.params.useId)]);
+  if (!use) throw new HttpError(404, 'Orçamento não encontrado nesta campanha.');
+  if (use.quote_lines) return void res.json({ items: use.quote_lines });
+  const {data, error} = await catalogClient().from('orcamentos').select('numero,total,items').eq('id', use.quote_id).maybeSingle();
+  if (error) throw new HttpError(502, 'Não foi possível consultar os itens no catálogo.');
+  const lines = storedItems.safeParse(data?.items);
+  if (!data || !lines.success || data.numero !== use.quote_number || lines.data[0]?.couponCode !== use.code ||
+      Math.round(Number(data.total) * 100) !== Number(use.total_cents))
+    throw new HttpError(404, 'Os itens deste orçamento antigo estão indisponíveis.');
+  const items = describeQuoteLines(lines.data);
+  if (items.reduce((sum, item) => sum + item.quantity * item.unitCents, 0) !== Number(use.subtotal_cents))
+    throw new HttpError(409, 'Os itens do catálogo divergem do orçamento registrado.');
+  res.json({ items });
 }));
 
 async function useBinding(campaignId: string, useId: string) {

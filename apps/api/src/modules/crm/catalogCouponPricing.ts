@@ -46,7 +46,6 @@ export function priceCoupon(csv: string, items: CouponLine[], tier: string, camp
     [value, 'mais' + value].includes(h.replace(/\s+/g,'')));
   const regularColumn = tierColumn(tier);
   const offerColumn = tierColumn(campaignColumn);
-  if (offerColumn < 0) throw new HttpError(422, 'A tabela deste cupom não está disponível neste catálogo.');
   const bySku = new Map<string, string[]>();
   for (const row of rows) {
     const sku = row[skuIndex]?.trim();
@@ -74,6 +73,5 @@ export function priceCoupon(csv: string, items: CouponLine[], tier: string, camp
   }
   if (!Number.isSafeInteger(subtotalCents) || subtotalCents > 1_000_000_000_000)
     throw new HttpError(422, 'Confira as quantidades e os valores do orçamento.');
-  if (!discountCents) throw new HttpError(422, 'Este cupom não gera desconto nos itens deste orçamento. As promoções mantêm o preço da planilha.');
   return { subtotalCents, discountCents, totalCents: subtotalCents - discountCents, unitPrices };
 }

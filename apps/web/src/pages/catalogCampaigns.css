@@ -49,3 +49,7 @@
   .campaign-card-head { flex-wrap: wrap; }
   .campaign-actions button, .campaigns .primary-button, .campaign-report button { min-height: 44px; }
 }
+
+.campaign-quote-items { margin-top: .65rem; }
+.campaign-quote-items ul { padding: 0; list-style: none; }
+.campaign-quote-items li { display: grid; gap: .2rem; padding: .6rem 0; border-bottom: 1px solid #dbe4ef; }

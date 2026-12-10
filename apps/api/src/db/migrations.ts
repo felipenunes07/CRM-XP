@@ -4951,4 +4951,8 @@ export const migrations = [
   `,
   catalogCampaignSchema,
   catalogCampaignTablesMigration,
+  `ALTER TABLE catalog_coupon_uses DROP CONSTRAINT catalog_coupon_uses_discount_cents_check;
+   ALTER TABLE catalog_coupon_uses ADD CHECK (discount_cents >= 0),
+     ADD COLUMN quote_lines jsonb, ADD COLUMN share_requested_at timestamptz;
+   ALTER TABLE catalog_campaigns ADD COLUMN live_started_at timestamptz;`,
 ];

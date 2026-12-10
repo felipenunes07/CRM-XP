@@ -3368,6 +3368,7 @@ export type CatalogSpecialPriceColumn = '0' | '-1' | '-2' | '3%' | '5%';
 export type * from './catalogCampaign.js';
 export { catalogCampaignTables } from './catalogCampaign.js';
 export interface CatalogCustomer {
+  activeCoupon?: { code: string; column: string; endsAt: string };
   id: string;
   full_name: string;
   company: string;
@@ -3389,7 +3390,7 @@ export interface CatalogCustomer {
   updated_at: string;
   updated_by: string | null;
 }
-export interface CatalogCustomerPage { items: CatalogCustomer[]; total: number; page: number; pageSize: number; }
+export interface CatalogCustomerPage { serverNow?: string; items: CatalogCustomer[]; total: number; page: number; pageSize: number; }
 export interface CatalogCustomerUpdate {
   priceColumn?: CatalogSpecialPriceColumn | null;
   priceTier: CatalogCustomer['price_tier'];
