@@ -3303,6 +3303,7 @@ export const ROLE_PERMISSION_TEMPLATES: Record<"vendas" | "financeiro" | "operac
     "changelog.view",
   ],
   operacional: [
+    "catalog.separation.manage",
     "returns.view",
     "returns.manage",
     "returns.logistics",
@@ -3366,6 +3367,7 @@ export * from './returnWork.js';
 
 export type CatalogSpecialPriceColumn = '0' | '-1' | '-2' | '3%' | '5%';
 export type * from './catalogCampaign.js';
+export type * from './catalogSeparation.js';
 export { catalogCampaignTables } from './catalogCampaign.js';
 export interface CatalogCustomer {
   activeCoupon?: { code: string; column: string; endsAt: string };

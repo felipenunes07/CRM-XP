@@ -538,6 +538,15 @@ export const api = {
     if (query.table) params.set('table', query.table);
     return request<CatalogCustomerPage>(`/api/catalog-customers?${params}`, { cache: 'no-store' }, token);
   },
+  separationBoard(token: string, search: string, urgent: boolean, limit: number, signal?: AbortSignal) {
+    const params = new URLSearchParams({ search, urgent: String(urgent), limit: String(limit) });
+    return request<import('@olist-crm/shared').SeparationBoard>(`/api/catalog-customers/separation?${params}`, { cache: 'no-store', signal }, token);
+  },
+  moveSeparation(token: string, card: import('@olist-crm/shared').SeparationCard, stage: import('@olist-crm/shared').SeparationStage) {
+    return request<void>(`/api/catalog-customers/separation/${card.id}`, {
+      method: 'PATCH', body: JSON.stringify({ stage, revision: card.revision }),
+    }, token);
+  },
   catalogCampaigns(token: string) {
     return request<{ items: CatalogCampaign[] }>('/api/catalog-customers/campaigns', { cache: 'no-store' }, token);
   },

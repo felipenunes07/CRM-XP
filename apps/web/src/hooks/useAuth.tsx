@@ -57,6 +57,7 @@ const localAdminPermissions = [
   ...navigationAccessFolders.flatMap((folder) => folder.items.map((item) => item.permissionKey)),
   "commercial.view",
   "commercial.manage",
+  "catalog.separation.manage",
   "returns.manage",
   "returns.logistics",
   "returns.configure",

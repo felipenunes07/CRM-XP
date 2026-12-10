@@ -6,6 +6,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
 import './catalogCustomers.css';
+import { useSearchParams } from 'react-router-dom';
+import { CatalogSeparation } from './CatalogSeparation';
 import { CatalogCampaigns } from './CatalogCampaigns';
 
 type PriceChoice = CatalogCustomer['price_tier'] | CatalogSpecialPriceColumn;
@@ -124,17 +126,24 @@ function CustomerEditor({ customer, initialSection, onClose, onSaved }: {
 }
 
 export function CatalogCustomersPage() {
-  const [tab, setTab] = useState<'customers' | 'campaigns'>('customers');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('aba') || 'customers';
+  const setTab = (value: string) => setParams(previous => {
+    const next = new URLSearchParams(previous);
+    if (value === 'customers') next.delete('aba'); else next.set('aba',value);
+    return next;
+  });
   return <div className="page-stack catalog-customers-page">
     <header className="catalog-hero">
-      <div><h1>Orçamento Fácil</h1><p>Gerencie os cadastros, os preços e as campanhas do catálogo.</p></div>
+      <div><h1>Orçamento Fácil</h1><p>Gerencie clientes, campanhas e a separação dos pedidos do catálogo.</p></div>
       <div className="catalog-default"><Tag size={19} /><span><small>Tabela padrão</small><strong>+5</strong></span></div>
     </header>
     <nav className="catalog-tabs" aria-label="Gerenciamento do Orçamento Fácil">
       <button type="button" aria-pressed={tab === 'customers'} onClick={() => setTab('customers')}>Cadastros</button>
       <button type="button" aria-pressed={tab === 'campaigns'} onClick={() => setTab('campaigns')}>Campanhas e cupons</button>
+      <button type="button" aria-pressed={tab === 'separacao'} onClick={() => setTab('separacao')}>Kanban de separação</button>
     </nav>
-    {tab === 'campaigns' ? <CatalogCampaigns /> : <CatalogCustomerRegistrations />}
+    {tab === 'separacao' ? <CatalogSeparation /> : tab === 'campaigns' ? <CatalogCampaigns /> : <CatalogCustomerRegistrations />}
   </div>;
 }
 
