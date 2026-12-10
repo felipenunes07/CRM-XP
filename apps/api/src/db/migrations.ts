@@ -1,3 +1,4 @@
+import { catalogSeparationMigration } from './catalogSeparation.js';
 import { urgentShippingMigration } from './catalogUrgentShipping.js';
 import { catalogCampaignSchema, catalogCampaignTablesMigration } from "./catalogCampaignSchema.js";
 import {returnLegacyMigrationReview} from './returnLegacyMigrationReview.js';
@@ -4957,4 +4958,5 @@ export const migrations = [
      ADD COLUMN quote_lines jsonb, ADD COLUMN share_requested_at timestamptz;
    ALTER TABLE catalog_campaigns ADD COLUMN live_started_at timestamptz;`,
   urgentShippingMigration,
+  catalogSeparationMigration,
 ];

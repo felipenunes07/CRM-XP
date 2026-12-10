@@ -25,6 +25,7 @@ export const APP_PERMISSIONS: PermissionDefinition[] = [
   { key: "dashboard.view", name: "Dashboard geral", description: "Visualizar os indicadores principais do CRM." },
   { key: "tasks.view", name: "Tarefas", description: "Acessar o quadro de tarefas." },
   { key: "commercial.view", name: "Ferramentas comerciais", description: "Acessar clientes, agenda, pipeline e prospeccao." },
+  { key: "catalog.separation.manage", name: "Separação do catálogo", description: "Mover pedidos entre as etapas da separação." },
   { key: "commercial.manage", name: "Gestao comercial", description: "Criar e alterar registros comerciais." },
   { key: "commercial.pipeline.view", name: "Pipeline", description: "Exibir o Pipeline no menu lateral." },
   { key: "commercial.customers.view", name: "Todos os Clientes", description: "Exibir a lista e os detalhes de clientes." },

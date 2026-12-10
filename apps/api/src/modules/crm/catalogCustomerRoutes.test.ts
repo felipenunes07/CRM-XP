@@ -40,6 +40,17 @@ describe('cadastros do catálogo: autenticação, autorização e validação', 
     mocks.verify.mockResolvedValue({ id: 'customer', role: 'SELLER', permissions: [] });
     expect((await request(app()).get('/api/catalog-customers').auth('token', { type: 'bearer' })).status).toBe(403);
   });
+  it('permite consultar separação mas exige acesso operacional para mover um pedido', async () => {
+    mocks.verify.mockResolvedValue({ id, permissions: ['commercial.customers.view'] });
+    mocks.query.mockResolvedValue({ rows: [] });
+    const url = '/api/catalog-customers/separation';
+    const result = await request(app()).get(url).auth('token', { type: 'bearer' });
+    expect(result.body).toEqual({ cards: [], counts: { new: 0, picking: 0, done: 0 } });
+    expect((await request(app()).patch(url+'/'+id).auth('token', {type:'bearer'}).send({stage:'done',revision:0})).status).toBe(403);
+    mocks.verify.mockResolvedValue({ id, permissions: ['commercial.customers.view','catalog.separation.manage'] });
+    mocks.query.mockResolvedValue({ rowCount: 0 });
+    expect((await request(app()).patch(url+'/'+id).auth('token', {type:'bearer'}).send({stage:'done',revision:0})).status).toBe(409);
+  });
   it('lista cadastros com paginação e filtro de vínculo', async () => {
     expect((await request(app()).get('/api/catalog-customers?unlinked=true&page=2&search=Maria').auth('token', { type: 'bearer' })).status).toBe(200);
     expect(mocks.list).toHaveBeenCalledWith({ page: 2, search: 'Maria', unlinked: true });
