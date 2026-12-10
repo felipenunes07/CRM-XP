@@ -1,0 +1,102 @@
+.shipment-public {
+  max-width: 40rem;
+  margin: clamp(1rem, 5vw, 3rem) auto;
+  padding: 1.25rem;
+  color: #182436;
+  background: #fff;
+  border: 1px solid #dce4ec;
+  border-radius: 16px;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+}
+.shipment-public h1,
+.shipment-public h2 {
+  margin: 0.2rem 0 1rem;
+}
+.shipment-public header span {
+  color: #355278;
+  font-weight: 600;
+}
+.shipment-public fieldset,
+.shipment-part {
+  min-width: 0;
+  margin: 0.8rem 0;
+  padding: 0;
+  border: 0;
+}
+.shipment-public label,
+.shipment-panel label {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+  font-weight: 600;
+}
+.shipment-public input,
+.shipment-public textarea,
+.shipment-panel input,
+.shipment-panel select,
+.shipment-panel textarea {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.65rem;
+  border: 1px solid #bdcbdc;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+.shipment-public .shipment-part,
+.shipment-panel .shipment-part {
+  border: 1px solid #d2ddeb;
+  padding: 1rem;
+  border-radius: 0.75rem;
+}
+.shipment-public legend,
+.shipment-part legend {
+  font-weight: 700;
+  padding: 0 0.3rem;
+}
+.shipment-public button,
+.shipment-panel button {
+  min-height: 40px;
+  margin: 0.25rem 0.35rem 0.25rem 0;
+  white-space: normal;
+}
+.shipment-public [role='alert'],
+.shipment-panel [role='alert'] {
+  color: #ae2424;
+}
+.shipment-panel {
+  padding: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shipment-panel section + section {
+  margin-top: 1.25rem;
+}
+.shipment-record {
+  padding: 0.8rem 0.2rem;
+  border-top: 1px solid #dce4ec;
+}
+.shipment-record h3 {
+  margin: 0;
+}
+.shipment-panel details {
+  padding: 0.65rem 0;
+}
+.shipment-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .shipment-public {
+    margin: 0.5rem;
+    padding: 1rem;
+  }
+  .shipment-public button {
+    width: 100%;
+  }
+  .shipment-panel {
+    padding: 0.75rem;
+  }
+}

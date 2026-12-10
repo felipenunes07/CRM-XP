@@ -3272,6 +3272,7 @@ export interface EventsIntelligenceProgress {
 // Telas liberadas por cada papel (o admin recebe todas). Usado pela API e pela tela de usuarios.
 export const ROLE_PERMISSION_TEMPLATES: Record<"vendas" | "financeiro" | "operacional" | "tarefas" | "viewer", string[]> = {
   vendas: [
+    "returns.invite",
     "tasks.view",
     "dashboard.view",
     "commercial.customers.view",
@@ -3303,6 +3304,7 @@ export const ROLE_PERMISSION_TEMPLATES: Record<"vendas" | "financeiro" | "operac
     "changelog.view",
   ],
   operacional: [
+    "returns.invite",
     "catalog.separation.manage",
     "returns.view",
     "returns.manage",
@@ -3360,6 +3362,7 @@ export * from "./supplierPrices.js";
 export * from "./prospectRemarketing.js";
 export * from "./automationActivity.js";
 export * from "./returns.js";
+export * from "./returnDispatch.js";
 export * from "./returnFactories.js";
 export * from './returnNative.js';
 export * from './returnWork.js';

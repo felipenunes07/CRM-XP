@@ -218,12 +218,12 @@ export async function sendFactoryBatch(id:string,payload:unknown,actor:JwtUser){
  });return getFactoryBatch(id);
 }
 export async function getFactoryBatch(id:string):Promise<ReturnFactoryBatch>{
- const row=(await pool.query('SELECT * FROM return_factory_batches WHERE id=$1',[id])).rows[0];ensure(row,'Envio não encontrado',404);
+ const row=(await pool.query('SELECT b.*,p.full_name AS responsible_name FROM return_factory_batches b LEFT JOIN profiles p ON p.id=b.responsible_id WHERE b.id=$1',[id])).rows[0];ensure(row,'Envio não encontrado',404);
  const lines=(await pool.query(`SELECT l.id,l.item_id AS "itemId",l.case_id AS "caseId",r.version,l.quantity,l.model_snapshot AS model,l.manufacturer_snapshot AS manufacturer,
   l.protocol_snapshot AS protocol,l.customer_code_snapshot AS "customerCode",l.customer_name_snapshot AS "customerName",
   0 AS "availableQuantity",COALESCE((SELECT sum(quantity) FROM return_factory_results WHERE line_id=l.id AND voided_at IS NULL),0)::int AS "decidedQuantity"
   FROM return_factory_lines l JOIN return_cases r ON r.id=l.case_id WHERE l.batch_id=$1 ORDER BY r.protocol_number,l.id`,[id])).rows;
- return {state:row.state,mode:row.mode,lotReference:row.lot_reference,responsibleId:row.responsible_id,version:row.version,id:row.id,code:'EF-'+String(row.number).padStart(6,'0'),manufacturer:row.manufacturer,sentAt:row.sent_at?.toISOString()??null,dueAt:row.due_at.toISOString(),reference:row.reference,carrier:row.carrier,fromLocation:row.from_location,authorName:row.author_name,voidedAt:row.voided_at?.toISOString()??null,lines};
+ return {responsibleName:row.responsible_name,state:row.state,mode:row.mode,lotReference:row.lot_reference,responsibleId:row.responsible_id,version:row.version,id:row.id,code:'EF-'+String(row.number).padStart(6,'0'),manufacturer:row.manufacturer,sentAt:row.sent_at?.toISOString()??null,dueAt:row.due_at.toISOString(),reference:row.reference,carrier:row.carrier,fromLocation:row.from_location,authorName:row.author_name,voidedAt:row.voided_at?.toISOString()??null,lines};
 }
 export async function listFactoryBatches(search='',page=1){
  const where=`WHERE b.manufacturer ILIKE $1 OR b.reference ILIKE $1 OR ('EF-'||LPAD(b.number::text,GREATEST(6,length(b.number::text)),'0')) ILIKE $1 OR EXISTS(SELECT 1 FROM return_factory_lines l JOIN return_cases r ON r.id=l.case_id JOIN customers c ON c.id=r.customer_id WHERE l.batch_id=b.id AND (c.customer_code ILIKE $1 OR c.display_name ILIKE $1 OR ('TR-'||LPAD(r.protocol_number::text,GREATEST(6,length(r.protocol_number::text)),'0')) ILIKE $1))`;

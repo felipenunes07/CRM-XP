@@ -11,5 +11,7 @@ const first110Hash=createHash('sha256').update(JSON.stringify(migrations.slice(0
 assert.equal(first110Hash,'7ffcf907139af6bc3de02edc1b1340c1d28304daadb27544f4596f9db1527d58');
 const first111Hash=createHash('sha256').update(JSON.stringify(migrations.slice(0,111)).replaceAll('\\r\\n','\\n')).digest('hex');
 assert.equal(first111Hash,'8cd7a7809a304d7a339fb977d7c72065a69cd1fc4f15adcb49510e0be4df5c1e');
-assert.equal(migrations.length,112);
+const publishedHash=createHash('sha256').update(JSON.stringify(migrations.slice(0,118)).replaceAll('\\r\\n','\\n')).digest('hex');
+assert.equal(publishedHash,'1c534e13bef68ae3de25b992b85059490f4a5e150195cc02e5387f251b4a4261');
+assert.equal(migrations.length,119);
 console.log(JSON.stringify({first105Preserved:true,first107Preserved:true,first108Preserved:true,first105Hash,first107Hash,first108Hash,migrations:migrations.length}));

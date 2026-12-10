@@ -21,6 +21,8 @@ export interface ReturnPerson { id: string; name: string; canTriage?:boolean;can
 export interface ReturnCustomer { id: string; code: string | null; name: string }
 export interface ReturnCatalogProduct {sku:string;model:string;color:string;quality:string;frame:string;manufacturer:string;purchasedByCustomer:boolean}
 export interface ReturnReceiptInput {
+  shipmentId?: string;
+  technicianId?: string;
   requestId: string;
   customerId: string;
   receivedAt: string;
@@ -111,7 +113,7 @@ export interface ReturnSourcePool { key: string; itemId: string; resultId: strin
 export interface ReturnProgress { factoryPendingQuantity: number; supplierPendingQuantity: number; customerPendingQuantity: number; financePendingCount: number; deliveryPendingQuantity: number; internalPendingQuantity: number; reviewCount: number; customerComplete: boolean; internalComplete: boolean; canClose: boolean; blockers: string[];stockPending?:boolean;legacyConflict?:boolean }
 export interface ReturnExecution { factoryLines: ReturnFactoryLine[]; results: ReturnFactoryResult[]; receipts: ReturnPhysicalReceipt[]; resolutions: ReturnResolution[]; credits: ReturnCredit[]; deliveries: ReturnDelivery[]; dispositions: ReturnDisposition[]; notices: ReturnNotice[]; reviews: ReturnReview[]; pools: ReturnSourcePool[]; progress: ReturnProgress }
 export interface ReturnFactoryAvailable { itemId: string; caseId: string; version: number; protocol: string; customerCode: string; customerName: string; model: string; manufacturer: string; availableQuantity: number }
-export interface ReturnFactoryBatch { id: string; code: string; manufacturer: string; sentAt: string|null; dueAt: string; reference: string; carrier: string; fromLocation: string; authorName: string; voidedAt: string|null;state:'assembling'|'sent';mode:'batch'|'individual';lotReference:string;responsibleId:string|null;version:number; lines: Array<ReturnFactoryAvailable & { id: string; quantity: number; decidedQuantity: number }> }
+export interface ReturnFactoryBatch { responsibleName?:string|null; id: string; code: string; manufacturer: string; sentAt: string|null; dueAt: string; reference: string; carrier: string; fromLocation: string; authorName: string; voidedAt: string|null;state:'assembling'|'sent';mode:'batch'|'individual';lotReference:string;responsibleId:string|null;version:number; lines: Array<ReturnFactoryAvailable & { id: string; quantity: number; decidedQuantity: number }> }
 export interface ReturnFactoryBatchList {items:ReturnFactoryBatch[];total:number;page:number}
 export interface ReturnBatchInput { requestId:string; manufacturer:string; sentAt:string; dueAt:string; reference:string; carrier:string; fromLocation:string; lines:Array<{caseId:string;itemId:string;quantity:number;version:number}>;mode?:'batch'|'individual';state?:'assembling'|'sent';lotReference?:string;responsibleId?:string|null }
 export interface ReturnExecutionInputMap {

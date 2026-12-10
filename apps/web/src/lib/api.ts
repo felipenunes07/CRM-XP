@@ -468,7 +468,7 @@ export interface CustomerGrowthResponse {
   }>;
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit = {},
   token?: string | null,

@@ -12,6 +12,7 @@ import { returnNativeMigration } from './returnNativeMigration.js';
 import {returnNoticeAccessMigration} from './returnNoticeAccessMigration.js';
 import {returnOperationsMigration} from './returnOperationsMigration.js';
 import {returnFinanceMigration} from './returnFinanceMigration.js';
+import {returnDispatchMigration} from "./returnDispatchMigration.js";
 export const migrations = [
   `
   CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -4959,4 +4960,5 @@ export const migrations = [
    ALTER TABLE catalog_campaigns ADD COLUMN live_started_at timestamptz;`,
   urgentShippingMigration,
   catalogSeparationMigration,
+  returnDispatchMigration,
 ];

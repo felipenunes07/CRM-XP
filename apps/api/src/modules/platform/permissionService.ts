@@ -16,6 +16,7 @@ export interface PermissionOverride {
 }
 
 export const APP_PERMISSIONS: PermissionDefinition[] = [
+  { key:"returns.invite",name:"Trocas: links de remessa",description:"Gerar declarações por cliente." },
   { key: "returns.view", name: "Trocas: visualizar", description: "Consultar recebimentos, protocolos e a fila da Isis." },
   { key: "returns.manage", name: "Trocas: operar", description: "Registrar recebimentos, atribuir e executar triagem." },
   { key: "returns.logistics", name: "Trocas: fábrica e entrega", description: "Registrar envios, retornos, atendimento, destinos e encerramento." },
