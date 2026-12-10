@@ -169,7 +169,10 @@ function LiveTiming({token}: {token: string}) {
     {open && <><p>Lives encerradas com início informado, agrupadas pelo horário de Brasília. Cada live usa uma campanha. Compradores entram na comparação quando a equipe vincula a venda.</p>
       {stats.isLoading && <p>Consultando histórico…</p>}{stats.error && <p role="alert">{stats.error.message}</p>}
       {stats.data && <><strong>{summary.best ? 'Maior média de compradores por live: ' + label(summary.best) : summary.message}</strong>
-        <ul>{slots.map(s => <li key={label(s)}><strong>{label(s)}</strong> · {s.lives} live(s) · {s.activations} ativações · {s.quotes} orçamentos · {s.buyers} compradores · média de {(s.buyers/s.lives).toLocaleString('pt-BR',{maximumFractionDigits:2})} comprador(es) por live</li>)}</ul></>}
+        {slots.length > 0 && <div className="campaign-slot-scroll"><table className="campaign-slot-table">
+          <thead><tr><th>Dia e horário</th><th>Lives</th><th>Ativações</th><th>Orçamentos</th><th>Compradores</th><th>Compradores por live</th></tr></thead>
+          <tbody>{slots.map(s => <tr key={label(s)}><th scope="row">{label(s)}</th><td>{s.lives}</td><td>{s.activations}</td><td>{s.quotes}</td><td>{s.buyers}</td>
+            <td>{(s.buyers/s.lives).toLocaleString('pt-BR',{maximumFractionDigits:2})}</td></tr>)}</tbody></table></div>}</>}
     </>}
   </details>;
 }
