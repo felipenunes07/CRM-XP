@@ -9,6 +9,7 @@ type TranslationRule = {
 };
 
 const extraExactTranslations: Record<string, string> = {
+  "Kanban de separação": "订单分拣看板",
   "Ideias / Votacao": "想法 / 投票",
   "Resumo do estoque": "库存总览",
   "Consulte a quantidade disponível por modelo e filtre por tipo de produto, marca ou qualidade.": "按型号查看可用库存，并按产品类型、品牌或品质筛选。",

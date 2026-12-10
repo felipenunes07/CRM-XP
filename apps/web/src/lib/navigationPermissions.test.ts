@@ -21,6 +21,10 @@ describe("navigation permissions", () => {
     expect(permissionForPath("/relatorio-executivo")).toBe("reports.executive.view");
   });
 
+  it("keeps customer access on the standalone separation board", () => {
+    expect(permissionForPath("/kanban-separacao")).toBe("commercial.customers.view");
+  });
+
   it("protects the task board with its own permission", () => {
     expect(permissionForPath("/tarefas")).toBe("tasks.view");
   });

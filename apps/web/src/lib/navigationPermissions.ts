@@ -20,6 +20,7 @@ export const navigationAccessFolders: NavigationAccessFolder[] = [
       { label: "Dashboard", path: "/", permissionKey: "dashboard.view" },
       { label: "Tarefas", path: "/tarefas", permissionKey: "tasks.view" },
       { label: "Trocas", path: "/trocas", permissionKey: "returns.view" },
+      { label: "Kanban de separação", path: "/kanban-separacao", permissionKey: "commercial.customers.view" },
       { label: "Pipeline", path: "/pipeline", permissionKey: "commercial.pipeline.view" },
       { label: "Metas", path: "/metas", permissionKey: "finance.goals.view" },
       { label: "Atendentes", path: "/atendentes", permissionKey: "reports.attendants.view" },

@@ -42,6 +42,7 @@ export const appShellLinks = [
   { to: "/relatorio-executivo", icon: MonitorUp, labelPt: "Relatório Executivo" },
   { to: "/tarefas", icon: ClipboardList, labelPt: "Tarefas" },
   { to: "/trocas", icon: Boxes, labelPt: "Trocas" },
+  { to: "/kanban-separacao", icon: Kanban, labelPt: "Kanban de separação" },
   // Pipeline escondido do menu a pedido (rota /pipeline continua existindo)
   // { to: "/pipeline", icon: Kanban, labelPt: "Pipeline" },
   { to: "/metas", icon: Trophy, labelPt: "Metas" },
@@ -97,6 +98,7 @@ const sidebarMenu: SidebarEntry[] = [
   { to: "/relatorio-executivo", icon: MonitorUp, labelPt: "Relatório Executivo" },
   { to: "/tarefas", icon: ClipboardList, labelPt: "Tarefas" },
   { to: "/trocas", icon: Boxes, labelPt: "Trocas" },
+  { to: "/kanban-separacao", icon: Kanban, labelPt: "Kanban de separação" },
   // Pipeline escondido do menu a pedido (rota /pipeline continua existindo)
   // { to: "/pipeline", icon: Kanban, labelPt: "Pipeline" },
   { to: "/metas", icon: Trophy, labelPt: "Metas" },

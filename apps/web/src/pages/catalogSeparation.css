@@ -1,6 +1,6 @@
 .sep-panel{padding:clamp(14px,2vw,26px);min-width:0}
 .sep-heading,.sep-toolbar,.sep-card-top,.sep-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.sep-heading h2,.sep-lane h3,.sep-card h4{margin:0}
+.sep-heading h1,.sep-lane h3,.sep-card h4{margin:0}
 .sep-heading p{margin:4px 0;color:var(--muted);font-size:.87rem}
 .sep-toolbar{margin:20px 0;flex-wrap:wrap}.sep-toolbar .catalog-search{flex:1 1 250px}
 .sep-toolbar button,.sep-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font:inherit;font-size:.84rem}
