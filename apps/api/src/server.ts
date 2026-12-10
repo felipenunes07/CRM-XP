@@ -25,6 +25,7 @@ import { cacheActiveWhatsappInstanceAvatars } from "./modules/whatsapp/whatsappA
 import { startTaskOverdueReminderScheduler } from "./modules/tasks/taskReminderService.js";
 import { startSupplierPriceScheduler } from "./modules/crm/supplierPriceService.js";
 import { startMessageAutomationScheduler } from "./modules/crm/automationService.js";
+import { startUrgentShippingAlerts } from './modules/crm/catalogUrgentShipping.js';
 import { startAttendanceReportScheduler } from "./modules/whatsapp/whatsappAttendanceReportService.js";
 import { startReactivationReportScheduler } from "./modules/whatsapp/whatsappReactivationReportService.js";
 import { startPacklistScheduler } from "./modules/crm/packlistService.js";
@@ -89,6 +90,7 @@ async function main() {
   const taskReminderScheduler = startTaskOverdueReminderScheduler();
   const supplierPriceScheduler = startSupplierPriceScheduler();
   const automationScheduler = startMessageAutomationScheduler();
+  const urgentShippingAlerts = startUrgentShippingAlerts();
   const attendanceReportScheduler = startAttendanceReportScheduler();
   const reactivationReportScheduler = startReactivationReportScheduler();
   const packlistScheduler = startPacklistScheduler();
@@ -205,6 +207,7 @@ async function main() {
       await returnFinancialSync?.close();
       await supplierPriceScheduler.close();
       await automationScheduler.close();
+      await urgentShippingAlerts.close();
       await attendanceReportScheduler.close();
       await prospectFollowupScheduler.close();
       await reactivationReportScheduler.close();
