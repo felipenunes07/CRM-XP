@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ query: vi.fn(), result: { data: null as unknown, error: null as unknown, count: 0 },
+const mocks = vi.hoisted(() => ({ query: vi.fn(), result: { data: null as unknown, error: null as unknown, count: 0 as number | null },
   update: vi.fn(), eq: vi.fn(), is: vi.fn(), createClient: vi.fn(), authUser: vi.fn(), accountRow: vi.fn(), env: {
     CATALOG_SUPABASE_URL: '', CATALOG_SUPABASE_SERVICE_ROLE_KEY: '',
     SUPABASE_URL: '', VITE_SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '',
@@ -9,7 +9,7 @@ vi.mock('../../lib/env.js', () => ({ env: mocks.env }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: (...args: unknown[]) => {
   mocks.createClient(...args);
   const builder: Record<string, unknown> = {};
-  for (const name of ['from', 'select', 'or', 'order']) builder[name] = () => builder;
+  for (const name of ['from', 'select', 'or', 'order', 'gte', 'lt']) builder[name] = () => builder;
   builder.is = (...values: unknown[]) => { mocks.is(...values); return builder; };
   builder.update = (value: unknown) => { mocks.update(value); return builder; };
   builder.eq = (...values: unknown[]) => { mocks.eq(...values); return builder; };
@@ -18,7 +18,7 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: (...args: unknown[]) => 
   builder.range = async () => mocks.result;
   return builder;
 } }));
-import { getCatalogAccountOrders, getCatalogAccountProfile, listCatalogCustomers, updateCatalogCustomer } from './catalogCustomerService.js';
+import { catalogCampaignSignups, getCatalogAccountOrders, getCatalogAccountProfile, listCatalogCustomers, updateCatalogCustomer } from './catalogCustomerService.js';
 
 describe('integração de cadastros entre catálogo e CRM', () => {
   beforeEach(() => {
@@ -31,6 +31,13 @@ describe('integração de cadastros entre catálogo e CRM', () => {
     mocks.query.mockResolvedValue({ rows: [{ id: 'crm-id' }] });
     mocks.authUser.mockResolvedValue({ data: { user: { id: 'catalog-a', role: 'catalog_customer' } }, error: null });
     mocks.accountRow.mockReset().mockImplementation(() => mocks.result);
+  });
+  it('mostra o total de cadastros do período mesmo em uma página parcial e não inventa zero quando falta contagem', async () => {
+    const start = new Date('2026-12-09T03:00:00Z'), end = new Date('2026-12-10T03:00:00Z');
+    mocks.result = {data: [{id:'ultimo'}], count: 41, error: null};
+    expect(await catalogCampaignSignups(start,end,2)).toMatchObject({total:41,pageSize:40});
+    mocks.result.count = null;
+    await expect(catalogCampaignSignups(start,end,1)).rejects.toMatchObject({statusCode:502});
   });
   it.each(['5', '3', '0', '-1', '-2', '3%', '5%'])('filtra a tabela efetiva %s junto com o vínculo', async table => {
     mocks.result.data = [];

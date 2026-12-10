@@ -136,7 +136,7 @@ export function CatalogCustomersPage() {
   return <div className="page-stack catalog-customers-page">
     <header className="catalog-hero">
       <div><h1>Orçamento Fácil</h1><p>Gerencie os cadastros, os preços e as campanhas do catálogo.</p></div>
-      <div className="catalog-default"><Tag size={19} /><span><small>Tabela padrão</small><strong>+5</strong></span></div>
+      {tab === 'customers' && <div className="catalog-default"><Tag size={19} /><span><small>Tabela padrão</small><strong>+5</strong></span></div>}
     </header>
     <nav className="catalog-tabs" aria-label="Gerenciamento do Orçamento Fácil">
       <button type="button" aria-pressed={tab === 'customers'} onClick={() => setTab('customers')}>Cadastros</button>

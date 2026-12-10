@@ -103,8 +103,9 @@ catalogCampaignAdminRoutes.get('/:id/signups', wrap(async (req, res) => {
   const id = uuid.parse(req.params.id);
   const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
   const { rows: [c] } = await pool.query<{ signup_starts_at: Date | null; signup_ends_at: Date | null }>(
-    'SELECT signup_starts_at,signup_ends_at FROM catalog_campaigns WHERE id=$1', [id]);
-  if (!c?.signup_starts_at || !c.signup_ends_at) throw new HttpError(400, 'Esta campanha não possui um intervalo de novos cadastros.');
+    'SELECT coalesce(signup_starts_at,starts_at) AS signup_starts_at, coalesce(signup_ends_at,ends_at) AS signup_ends_at FROM catalog_campaigns WHERE id=$1', [id]);
+  if (!c) throw new HttpError(404, 'Campanha não encontrada.');
+  if (!c.signup_starts_at || !c.signup_ends_at) throw new HttpError(400, 'Esta campanha não possui um intervalo de novos cadastros.');
   res.json(await catalogCampaignSignups(c.signup_starts_at, c.signup_ends_at, page));
 }));
 catalogCampaignAdminRoutes.put('/:id/live-time', ...manage, wrap(async (req, res) => {
