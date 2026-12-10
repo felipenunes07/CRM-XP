@@ -1,3 +1,4 @@
+import { urgentShippingMigration } from './catalogUrgentShipping.js';
 import { catalogCampaignSchema, catalogCampaignTablesMigration } from "./catalogCampaignSchema.js";
 import {returnLegacyMigrationReview} from './returnLegacyMigrationReview.js';
 import {returnFinanceProjectionMigration} from './returnFinanceProjectionMigration.js';
@@ -4955,4 +4956,5 @@ export const migrations = [
    ALTER TABLE catalog_coupon_uses ADD CHECK (discount_cents >= 0),
      ADD COLUMN quote_lines jsonb, ADD COLUMN share_requested_at timestamptz;
    ALTER TABLE catalog_campaigns ADD COLUMN live_started_at timestamptz;`,
+  urgentShippingMigration,
 ];
