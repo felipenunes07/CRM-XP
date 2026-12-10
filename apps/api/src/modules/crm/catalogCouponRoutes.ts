@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
+import { storedItems, describeQuoteLines } from './catalogQuoteLines.js';
 import type { CatalogCampaignTable } from '@olist-crm/shared';
 import { pool } from '../../db/client.js';
 import { HttpError } from '../../lib/httpError.js';
@@ -19,7 +20,7 @@ const couponCart = z.object({
 }).strict();
 const couponUse = couponCart.extend({
   quoteId: z.string().uuid(), quoteNumber: z.number().int().min(1).max(2147483647),
-  expectedDiscountCents: z.number().int().positive().safe(), expectedTotalCents: z.number().int().nonnegative().safe(),
+  shareRequested: z.boolean().default(false), expectedDiscountCents: z.number().int().nonnegative().safe(), expectedTotalCents: z.number().int().nonnegative().safe(),
 }).strict();
 type Cart = z.infer<typeof couponCart>;
 type Use = z.infer<typeof couponUse>;
@@ -46,11 +47,6 @@ async function preview({ account }: Auth, cart: Cart) {
   return { campaign, unitPrices, receipt: { code: campaign.code, name: campaign.name, ...price, quoteProof } };
 }
 
-const storedItems = z.array(z.object({
-  product: z.object({ sku: z.string(), valor: z.number().finite().positive(), promocao: z.number().finite().nonnegative().nullish() }),
-  quantity: z.number().int().positive(),
-  couponCode: z.string().optional(), couponProof: z.string().optional(),
-}));
 async function recordUse(auth: Auth, input: Use) {
   const { account, client } = auth;
   const { campaign, receipt, unitPrices } = await preview(auth, input);
@@ -71,6 +67,7 @@ async function recordUse(auth: Auth, input: Use) {
       })) {
     throw new HttpError(409, 'O orçamento salvo não corresponde ao cupom. Gere o orçamento novamente.');
   }
+  const quoteLines = describeQuoteLines(lines.data);
   const confirmed = account.contact_confirmed_at && account.crm_customer_id && account.customer_code;
   // O bloqueio sincroniza o registro com uma edição/pausa da campanha durante a leitura da planilha.
   const { rows: [use] } = await pool.query<{id: string}>(`
@@ -80,15 +77,16 @@ async function recordUse(auth: Auth, input: Use) {
     )
     INSERT INTO catalog_coupon_uses AS u
       (campaign_id, account_id, full_name, email, phone, customer_code, crm_customer_id,
-       quote_id, quote_number, subtotal_cents, discount_cents, total_cents)
-    SELECT id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13 FROM active_campaign
-    ON CONFLICT (quote_id) DO UPDATE SET quote_id=EXCLUDED.quote_id
+       quote_id, quote_number, subtotal_cents, discount_cents, total_cents, quote_lines, share_requested_at)
+    SELECT id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,CASE WHEN $15::boolean THEN statement_timestamp() END FROM active_campaign
+    ON CONFLICT (quote_id) DO UPDATE SET quote_lines=COALESCE(u.quote_lines, EXCLUDED.quote_lines),
+      share_requested_at=COALESCE(u.share_requested_at, EXCLUDED.share_requested_at)
     WHERE u.account_id=EXCLUDED.account_id AND u.campaign_id=EXCLUDED.campaign_id
       AND u.subtotal_cents=EXCLUDED.subtotal_cents AND u.discount_cents=EXCLUDED.discount_cents
     RETURNING id`, [
     campaign.id,campaign.revision,account.id,account.full_name,account.email,account.phone,
     confirmed ? account.customer_code : null,confirmed ? account.crm_customer_id : null,
-    input.quoteId,input.quoteNumber,receipt.subtotalCents,receipt.discountCents,receipt.totalCents,
+    input.quoteId,input.quoteNumber,receipt.subtotalCents,receipt.discountCents,receipt.totalCents, JSON.stringify(quoteLines), input.shareRequested,
   ]);
   if (!use) throw new HttpError(409, 'O cupom mudou ou o orçamento já foi registrado. Confira novamente.');
   return { ...receipt, useId: use.id };

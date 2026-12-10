@@ -149,3 +149,5 @@
 @media (max-width: 380px) {
   .catalog-tier-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.catalog-live-price { display: grid; gap: .2rem; margin-top: .35rem; font-size: .78rem; color: var(--text, #18334a); font-variant-numeric: tabular-nums; }

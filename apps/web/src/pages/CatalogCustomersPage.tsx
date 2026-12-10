@@ -166,6 +166,14 @@ function CatalogCustomerRegistrations() {
     queryFn: () => api.catalogCustomers(token!, { search: term, unlinked, table, page }),
     enabled: Boolean(token), refetchInterval: 30_000, retry: false,
   });
+  const [clock, setClock] = useState(Date.now);
+  const hasCoupons = query.data?.items.some(row => row.activeCoupon);
+  useEffect(() => {
+    if (!hasCoupons) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasCoupons]);
+  const serverClock = query.data?.serverNow ? Date.parse(query.data.serverNow) + Math.max(0, clock - query.dataUpdatedAt) : clock;
   const pageCount = Math.max(1, Math.ceil((query.data?.total ?? 0) / (query.data?.pageSize ?? 50)));
   useEffect(() => { if (query.data && page > pageCount) setPage(pageCount); }, [query.data, page, pageCount]);
 
@@ -179,7 +187,7 @@ function CatalogCustomerRegistrations() {
         <label className="catalog-table-filter">
           <Tag size={16} aria-hidden="true" />
           <select aria-label="Filtrar por tabela de preços" value={table} onChange={event => { setTable(event.target.value); setPage(1); }}>
-            <option value="">Todas as tabelas</option>
+            <option value="">Tabelas habituais</option>
             {choices.map(choice => <option key={choice.value} value={choice.value}>Tabela {choice.label}{choice.value === 5 ? ' (padrão)' : ''}</option>)}
           </select>
         </label>
@@ -189,13 +197,16 @@ function CatalogCustomerRegistrations() {
         </div>
       </div>
       {deletedName && <p role="status" className="catalog-saved"><Check size={17} /> Cadastro de {deletedName} excluído.</p>}
-      {saved && <p role="status" className="catalog-saved"><Check size={17} /> {saved.full_name} agora usa a tabela {priceLabel(saved)}{saved.customer_code ? ` · ${saved.customer_code} vinculado` : ''}.</p>}
+      {saved && <p role="status" className="catalog-saved"><Check size={17} /> {saved.full_name} ficou com a tabela habitual {priceLabel(saved)}{saved.customer_code ? ` · ${saved.customer_code} vinculado` : ''}.</p>}
       {query.isLoading && <p className="catalog-empty" role="status">Carregando cadastros…</p>}
       {query.isError && <p role="alert" className="inline-error">{query.error.message}</p>}
       {query.data && (query.data.items.length ? <>
         <div className="catalog-column-head" aria-hidden="true"><span>Cadastro</span><span>Contato</span><span>Cliente no CRM</span><span>Tabela</span><span>Ações</span></div>
         <ul className="catalog-accounts">
-          {query.data.items.map(customer => <li key={customer.id} className="catalog-account">
+          {query.data.items.map(customer => {
+            const coupon = customer.activeCoupon;
+            const seconds = coupon ? Math.max(0, Math.ceil((Date.parse(coupon.endsAt) - serverClock) / 1000)) : 0;
+            return <li key={customer.id} className="catalog-account">
             <div className="catalog-account-name"><span className="catalog-avatar" aria-hidden="true">{customer.full_name.trim().slice(0, 1).toUpperCase()}</span><div>
               <strong>{customer.full_name}</strong><small>{[customer.company, [customer.city, customer.state].filter(Boolean).join(' / ')].filter(Boolean).join(' · ') || `Cadastro em ${dateFormat.format(new Date(customer.created_at))}`}</small>
             </div></div>
@@ -206,7 +217,9 @@ function CatalogCustomerRegistrations() {
             </div>
             <div className="catalog-account-link">{customer.customer_code ? <><strong><Link2 size={15} /> {customer.customer_code}</strong><small>{customer.customer_name}</small></> : <span className="catalog-pill catalog-pending">Sem vínculo</span>}</div>
             <div className="catalog-account-tier">
-              <span className={`catalog-pill${currentPrice(customer) !== 5 ? ' catalog-special' : ''}`}>{priceLabel(customer)}</span>
+              <span className={`catalog-pill${currentPrice(customer) !== 5 ? ' catalog-special' : ''}`}>Habitual {priceLabel(customer)}</span>
+              {coupon && seconds > 0 && <div className="catalog-live-price"><strong>Cupom {choices.find(c => String(c.value) === coupon.column)?.label}</strong>
+                <small>{coupon.code}</small><time dateTime={coupon.endsAt} title={new Date(coupon.endsAt).toLocaleString('pt-BR')}>Restam {Math.floor(seconds / 3600)}h {Math.floor(seconds / 60) % 60}min {seconds % 60}s</time></div>}
             </div>
             {canManage && <div className="catalog-actions">
               <button type="button" className="secondary-button catalog-change-price" aria-label={`Alterar tabela de ${customer.full_name}, atual ${priceLabel(customer)}`}
@@ -216,7 +229,7 @@ function CatalogCustomerRegistrations() {
               <button type="button" className="secondary-button catalog-edit-button" aria-label={`${customer.customer_code ? 'Editar vínculo de' : 'Vincular'} ${customer.full_name}`} onClick={() => { setDeletedName(''); setSaved(null); setEditing({ customer, section: 'link' }); }}>
               {customer.customer_code ? 'Editar vínculo' : 'Vincular cliente'} <ArrowRight size={15} />
             </button><button type="button" className="catalog-remove" aria-label={`Excluir cadastro de ${customer.full_name}`} title="Excluir cadastro" onClick={() => { removal.reset(); setDeleting(customer); }}><Trash2 size={17} /></button></div>}
-          </li>)}
+          </li>; })}
         </ul>
         {pageCount > 1 && <div className="catalog-pagination"><button type="button" className="secondary-button" disabled={page === 1} onClick={() => setPage(page - 1)}><ArrowLeft size={16} /> Anterior</button>
           <span>Página {page} de {pageCount}</span><button type="button" className="secondary-button" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>Próxima <ArrowRight size={16} /></button></div>}

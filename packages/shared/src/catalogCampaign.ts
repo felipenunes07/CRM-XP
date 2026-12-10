@@ -10,12 +10,16 @@ export interface CatalogCampaignDraft {
   signupStartsAt: string | null;
   signupEndsAt: string | null;
 }
+export interface LiveSlot { weekday: number; hour: number; lives: number; activations: number; quotes: number; buyers: number; }
 export interface CatalogCampaign extends CatalogCampaignDraft {
+  liveLocal?: string | null;
   id: string;
   status: 'draft' | 'active' | 'paused';
   revision: number;
 }
+export interface CatalogQuoteLine { sku: string; description: string; quantity: number; unitCents: number; promotional: boolean }
 export interface CatalogCampaignUse {
+  shareRequestedAt?: string | null;
   id: string;
   fullName: string;
   email: string | null;
@@ -32,6 +36,7 @@ export interface CatalogCampaignUse {
 export interface CatalogCampaignReport {
   items: CatalogCampaignUse[];
   total: number;
+  quotedCents: string;
   claimedAccounts: number;
   users: number;
   buyers: number;

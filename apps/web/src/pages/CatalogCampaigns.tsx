@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
 import './catalogCampaigns.css';
+import { compareLiveSlots } from './compareLiveSlots';
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
@@ -68,6 +69,22 @@ function CampaignForm({ campaign, token, onClose, onSaved }: {
   </form>;
 }
 
+function QuoteItems({ campaignId, entry, token }: { campaignId: string; entry: CatalogCampaignUse; token: string }) {
+  const [open, setOpen] = useState(false);
+  const lines = useQuery({ queryKey: ['campaign-quote-items', campaignId, entry.id], enabled: open, retry: false,
+    queryFn: () => api.catalogCampaignQuoteLines(token, campaignId, entry.id) });
+  return <div className="campaign-quote-items"><button className="secondary-button" type="button" aria-expanded={open}
+    onClick={() => setOpen(!open)}>{open ? 'Ocultar itens' : 'Ver itens do orçamento'}</button>
+    {open && <div>{lines.isLoading && <p role="status">Consultando itens…</p>}
+      {lines.error && <p role="alert">{lines.error.message}</p>}
+      {lines.data && <><p><strong>{lines.data.items.reduce((sum, item) => sum + item.quantity, 0)} peças</strong> no orçamento #{entry.quoteNumber}</p>
+        <ul>{lines.data.items.map(item => <li key={item.sku}><strong>{item.description}</strong><small>SKU {item.sku}{item.promotional && ' · Promoção'}</small>
+          <span>{item.quantity} × {money.format(item.unitCents / 100)} = {money.format(item.quantity * item.unitCents / 100)}</span></li>)}</ul>
+        <p>Subtotal {money.format((entry.totalCents + entry.discountCents) / 100)} · Desconto {money.format(entry.discountCents / 100)} · <strong>Total {money.format(entry.totalCents / 100)}</strong></p></>}
+    </div>}
+  </div>;
+}
+
 function MatchOrder({ cid, entry, token, onClose, onSuccess }: {
   cid: string; entry: CatalogCampaignUse; token: string; onClose: () => void; onSuccess: () => void;
 }) {
@@ -115,16 +132,17 @@ function Report({ campaign, token, canManage, onClose }: { campaign: CatalogCamp
         </>}
       </div>
       <h3>Orçamentos e compras</h3>
+      {data.quotedCents != null && <p>Valor total orçado na campanha <strong>{money.format(Number(data.quotedCents)/100)}</strong></p>}
       {data.items.length === 0 && <p className="catalog-empty">Os clientes aparecem aqui quando salvam um orçamento com o cupom.</p>}
       <ul className="campaign-results">{data.items.map(u => <li key={u.id}><div className="campaign-use">
         <div><strong>{u.fullName}</strong><small>{[u.customerCode,u.email || u.phone].filter(Boolean).join(' · ')}</small></div>
-        <div>Orçamento #{u.quoteNumber}<small>{date.format(new Date(u.usedAt))}</small>
+        <div>Orçamento #{u.quoteNumber}<small>{date.format(new Date(u.usedAt))}</small>{u.shareRequestedAt && <small>Compartilhamento solicitado em {date.format(new Date(u.shareRequestedAt))}</small>}
           <details className="campaign-ref"><summary>Ref. {u.quoteId.slice(-8)}</summary><code>{u.quoteId}</code></details></div>
         <div>{money.format(u.totalCents/100)}<small>Desconto de {money.format(u.discountCents/100)}</small></div>
         <div><strong>{u.saleCents !== null ? 'Compra confirmada' : u.orderNumber ? 'Venda indisponível' : 'Sem compra confirmada'}</strong>
           {u.orderNumber && <small>Pedido {u.orderNumber}{u.saleCents !== null ? ' · ' + money.format(u.saleCents/100) : ''}</small>}</div>
         {canManage && <button type="button" className="secondary-button" onClick={() => setEntryId(u.id)}><Link2 size={15}/>{u.orderNumber ? 'Revisar vínculo' : 'Vincular pedido'}</button>}
-      </div>{entryId === u.id && <MatchOrder cid={campaign.id} entry={u} token={token} onClose={() => setEntryId('')} onSuccess={() => { setEntryId(''); void report.refetch(); }} />}</li>)}</ul>
+      </div><QuoteItems campaignId={campaign.id} entry={u} token={token} />{entryId === u.id && <MatchOrder cid={campaign.id} entry={u} token={token} onClose={() => setEntryId('')} onSuccess={() => { setEntryId(''); void report.refetch(); }} />}</li>)}</ul>
       {data.total > data.pageSize && <div className="catalog-pagination"><button className="secondary-button" disabled={page===1} onClick={() => setPage(page-1)}>Anterior</button><span>Página {page}</span><button className="secondary-button" disabled={page*data.pageSize>=data.total} onClick={() => setPage(page+1)}>Próxima</button></div>}
     </>}
     {campaign.signupStartsAt && campaign.signupEndsAt && <section className="campaign-signups">
@@ -137,6 +155,37 @@ function Report({ campaign, token, canManage, onClose }: { campaign: CatalogCamp
       </>}
     </section>}
   </section>;
+}
+
+const weekdays = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+function LiveTiming({token}: {token: string}) {
+  const [open,setOpen] = useState(false);
+  const stats = useQuery({queryKey: ['catalog-live-slots'],queryFn: () => api.catalogLiveSlots(token),enabled: open,staleTime: 0});
+  const slots = stats.data?.items ?? [];
+  const summary = compareLiveSlots(slots);
+  const label = (slot: typeof slots[number]) => weekdays[slot.weekday] + ', ' + slot.hour + 'h–' + (slot.hour+1) + 'h';
+  return <details className="campaign-live-slots" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>Melhores dias e horários das lives</summary>
+    {open && <><p>Lives encerradas com início informado, agrupadas pelo horário de Brasília. Cada live usa uma campanha. Compradores entram na comparação quando a equipe vincula a venda.</p>
+      {stats.isLoading && <p>Consultando histórico…</p>}{stats.error && <p role="alert">{stats.error.message}</p>}
+      {stats.data && <><strong>{summary.best ? 'Maior média de compradores por live: ' + label(summary.best) : summary.message}</strong>
+        {slots.length > 0 && <div className="campaign-slot-scroll"><table className="campaign-slot-table">
+          <thead><tr><th>Dia e horário</th><th>Lives</th><th>Ativações</th><th>Orçamentos</th><th>Compradores</th><th>Compradores por live</th></tr></thead>
+          <tbody>{slots.map(s => <tr key={label(s)}><th scope="row">{label(s)}</th><td>{s.lives}</td><td>{s.activations}</td><td>{s.quotes}</td><td>{s.buyers}</td>
+            <td>{(s.buyers/s.lives).toLocaleString('pt-BR',{maximumFractionDigits:2})}</td></tr>)}</tbody></table></div>}</>}
+    </>}
+  </details>;
+}
+
+function LiveTimeForm({campaign,token,onSaved}: {campaign: CatalogCampaign;token: string;onSaved:(c: CatalogCampaign)=>void}) {
+  const [value,setValue] = useState(campaign.liveLocal ?? '');
+  const save = useMutation({mutationFn: () => api.saveLiveTime(token,campaign,value || null),onSuccess:onSaved});
+  return <details><summary>{campaign.liveLocal ? 'Início da live · ' + campaign.liveLocal.split('T').reverse().join(' · ') : 'Informar quando a live começou'}</summary>
+    <form className="campaign-fields" onSubmit={e => { e.preventDefault();save.mutate(); }}>
+      <label>Início real da live (Brasília)<input type="datetime-local" value={value} onChange={e=>setValue(e.target.value)} /></label>
+      <button type="submit" disabled={save.isPending || value === (campaign.liveLocal ?? '')} className="secondary-button">Salvar horário</button>
+      {save.error && <p role="alert">{save.error.message}</p>}
+    </form></details>;
 }
 
 export function CatalogCampaigns() {
@@ -163,12 +212,14 @@ export function CatalogCampaigns() {
     {(campaigns.error || change.error) && <p role="alert" className="inline-error">{(campaigns.error || change.error)?.message}</p>}
     {campaigns.isLoading && <p role="status">Carregando campanhas…</p>}
     {campaigns.data?.items.length === 0 && <p className="catalog-empty">Crie uma campanha para preparar o primeiro cupom.</p>}
+    <LiveTiming token={token} />
     <ul className="campaign-list">{campaigns.data?.items.map(c => <li key={c.id}>
       <div className="campaign-card-head"><div className="campaign-ticket"><Ticket size={20}/></div><div><h3>{c.name}</h3><code>{c.code}</code>
         {c.status === 'active' && <button type="button" className="campaign-copy" aria-label={`Copiar cupom ${c.code}`} onClick={async () => {
           try { await navigator.clipboard.writeText(c.code); setNotice(`Cupom ${c.code} copiado.`); }
           catch { setNotice(`Copie este código para compartilhar: ${c.code}`); }
         }}><Copy size={13}/></button>}</div><span className="campaign-status" data-status={statusLabel(c)}>{statusLabel(c)}</span></div>
+      {canManage && <LiveTimeForm key={c.id + (c.liveLocal ?? '')} campaign={c} token={token} onSaved={updated => { refreshed(updated); void qc.invalidateQueries({queryKey:['catalog-live-slots']}); setNotice('Horário da live salvo.'); }} />}
       <div className="campaign-card-body"><strong>{benefit(c)}</strong><span><CalendarDays size={15}/>{c.startsAt && c.endsAt ? `${date.format(new Date(c.startsAt))} até ${date.format(new Date(c.endsAt))}` : 'Validade a definir'}</span></div>
       <div className="campaign-actions">
         {canManage && c.status === 'draft' && <button type="button" className="secondary-button" onClick={() => { setEditing(c); setNotice(''); change.reset(); }}><Pencil size={15}/>Editar rascunho</button>}

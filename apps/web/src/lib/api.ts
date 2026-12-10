@@ -560,6 +560,16 @@ export const api = {
   catalogCampaignClaims(token: string, id: string, page: number) {
     return request<CatalogCampaignClaims>(`/api/catalog-customers/campaigns/${id}/claims?page=${page}`, { cache: 'no-store' }, token);
   },
+  catalogCampaignQuoteLines(token: string, id: string, useId: string) {
+    return request<{ items: import('@olist-crm/shared').CatalogQuoteLine[] }>(`/api/catalog-customers/campaigns/${id}/uses/${useId}/items`, { cache: 'no-store' }, token);
+  },
+  catalogLiveSlots(token: string) {
+    return request<{items: import('@olist-crm/shared').LiveSlot[]}>('/api/catalog-customers/campaigns/live-slots', {cache: 'no-store'}, token);
+  },
+  saveLiveTime(token: string, campaign: CatalogCampaign, value: string | null) {
+    return request<CatalogCampaign>(`/api/catalog-customers/campaigns/${campaign.id}/live-time`, {method: 'PUT',
+      body: JSON.stringify({value, previous: campaign.liveLocal ?? null})}, token);
+  },
   catalogCampaignOrders(token: string, id: string, useId: string, search: string) {
     return request<{items: CatalogCampaignOrder[]; customerCode: string}>(`/api/catalog-customers/campaigns/${id}/uses/${useId}/orders?${new URLSearchParams({search})}`, { cache: 'no-store' }, token);
   },
