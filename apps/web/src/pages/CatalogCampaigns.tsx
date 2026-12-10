@@ -107,33 +107,62 @@ function MatchOrder({ cid, entry, token, onClose, onSuccess }: {
       <button type="button" className="secondary-button" onClick={onClose} disabled={link.isPending}>Cancelar</button></div>
   </div>;
 }
+const reportDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
+function ReportPages({page,size,total,setPage}: {page:number;size:number;total:number;setPage:(value:number)=>void}) {
+  if (total <= size) return null;
+  return <div className="catalog-pagination"><button type="button" className="secondary-button" disabled={page<=1} onClick={()=>setPage(page-1)}>Anterior</button>
+    <span>Página {page} de {Math.ceil(total/size)}</span><button type="button" className="secondary-button" disabled={page*size>=total} onClick={()=>setPage(page+1)}>Próxima</button></div>;
+}
 function Report({ campaign, token, canManage, onClose }: { campaign: CatalogCampaign; token: string; canManage: boolean; onClose: () => void }) {
   const [page,setPage] = useState(1), [entryId,setEntryId] = useState('');
+  const [claimPage,setClaimPage] = useState(1), [signupPage,setSignupPage] = useState(1);
+  const [selected,setSelected] = useState<'signups' | 'claims' | 'quotes' | null>(null);
   const report = useQuery({ queryKey: ['campaign-report',campaign.id,page], queryFn: () => api.catalogCampaignReport(token,campaign.id,page), refetchInterval: 30_000, retry: false });
   const data = report.data;
-  const [showClaims,setShowClaims] = useState(false), [claimPage,setClaimPage] = useState(1);
-  const claims = useQuery({ queryKey: ['campaign-claims',campaign.id,claimPage], queryFn: () => api.catalogCampaignClaims(token,campaign.id,claimPage), enabled: showClaims, refetchInterval: 30_000, retry: false });
-  const [showSignups,setShowSignups] = useState(false), [signupPage,setSignupPage] = useState(1);
-  const signups = useQuery({ queryKey: ['campaign-signups',campaign.id,signupPage], queryFn: () => api.catalogCampaignSignups(token,campaign.id,signupPage), enabled: showSignups, retry: false });
+  const start = campaign.signupStartsAt ?? campaign.startsAt;
+  const end = campaign.signupEndsAt ?? campaign.endsAt;
+  const hasPeriod = Boolean(start && end);
+  const view = selected ?? (data?.total ? 'quotes' : data?.claimedAccounts ? 'claims' : hasPeriod ? 'signups' : 'quotes');
+  const claims = useQuery({ queryKey: ['campaign-claims',campaign.id,claimPage], queryFn: () => api.catalogCampaignClaims(token,campaign.id,claimPage), enabled: view === 'claims', refetchInterval: 30_000, retry: false });
+  const signups = useQuery({ queryKey: ['campaign-signups',campaign.id,signupPage], queryFn: () => api.catalogCampaignSignups(token,campaign.id,signupPage), enabled: hasPeriod, refetchInterval: 30_000, retry: false });
   return <section className="panel catalog-list campaign-report" aria-label="Resultados da campanha">
     <button type="button" className="campaign-back" onClick={onClose}><ChevronLeft size={16}/> Campanhas</button>
-    <h2>{campaign.name}</h2><p>Resultados do cupom <strong>{campaign.code}</strong></p>
+    <header className="campaign-report-head"><div><h2>{campaign.name}</h2>
+      <p><Ticket size={15} aria-hidden="true"/> Cupom <strong>{campaign.code}</strong></p></div>
+      <span className="campaign-status" data-status={statusLabel(campaign)}>{statusLabel(campaign)}</span></header>
+    <dl className="campaign-overview">
+      <div><dt>Cadastros no período</dt><dd>{signups.data?.total ?? '—'}<small>{!hasPeriod ? 'Período a definir' : signups.error ? 'Falha na atualização' : 'Novas contas no catálogo'}</small></dd></div>
+      <div><dt>Ativaram o cupom</dt><dd>{data?.claimedAccounts ?? '—'}<small>Clientes únicos</small></dd></div>
+      <div><dt>Orçamentos com cupom</dt><dd>{data?.total ?? '—'}<small>{data ? `${data.users} ${data.users === 1 ? 'cliente' : 'clientes'}` : 'Clientes com orçamento'}</small></dd></div>
+      <div><dt>Clientes que compraram</dt><dd>{data?.buyers ?? '—'}<small>Com venda vinculada no CRM</small></dd></div>
+    </dl>
     {report.isLoading && <p role="status">Carregando resultados…</p>}
-    {report.error && <p role="alert" className="inline-error">{report.error.message}</p>}
-    {data && <>
-      <div className="campaign-metrics"><div><strong>{data.claimedAccounts}</strong><span>Clientes que ativaram o cupom</span></div><div><strong>{data.users}</strong><span>Clientes que fizeram orçamento com cupom</span></div><div><strong>{data.buyers}</strong><span>Clientes que compraram</span></div><div><strong>{data.total}</strong><span>Orçamentos com cupom</span></div></div>
-      <div className="campaign-claims">
-        <button type="button" className="secondary-button" aria-expanded={showClaims} onClick={() => setShowClaims(!showClaims)}>Quem ativou o cupom na conta</button>
-        {showClaims && <>
-          {claims.isLoading && <p role="status">Consultando ativações…</p>}{claims.error && <p role="alert" className="inline-error">{claims.error.message}</p>}
-          {claims.data?.total === 0 && <p>Nenhum cliente ativou este cupom.</p>}
-          {claims.data && <><ul className="campaign-results">{claims.data.items.map(s => <li key={s.accountId}><strong>{s.fullName}</strong> · {s.email || s.phone} · {date.format(new Date(s.claimedAt))}</li>)}</ul>
-            {claims.data.total > claims.data.pageSize && <div className="catalog-pagination"><button type="button" className="secondary-button" disabled={claimPage === 1} onClick={() => setClaimPage(claimPage-1)}>Anterior</button><span>Página {claimPage}</span><button type="button" className="secondary-button" disabled={claimPage*claims.data.pageSize>=claims.data.total} onClick={() => setClaimPage(claimPage+1)}>Próxima</button></div>}</>}
-        </>}
-      </div>
-      <h3>Orçamentos e compras</h3>
-      {data.quotedCents != null && <p>Valor total orçado na campanha <strong>{money.format(Number(data.quotedCents)/100)}</strong></p>}
-      {data.items.length === 0 && <p className="catalog-empty">Os clientes aparecem aqui quando salvam um orçamento com o cupom.</p>}
+    {report.error && <p role="alert" className="inline-error">{report.error.message} <button type="button" className="campaign-back" onClick={()=>void report.refetch()}>Tentar novamente</button></p>}
+    {signups.error && <p role="alert" className="inline-error">{signups.error.message} <button type="button" className="campaign-back" onClick={()=>void signups.refetch()}>Consultar cadastros novamente</button></p>}
+    <nav className="catalog-tabs campaign-report-tabs" aria-label="Detalhes da campanha">
+      <button type="button" aria-pressed={view==='signups'} onClick={()=>setSelected('signups')}>Cadastros</button>
+      <button type="button" aria-pressed={view==='claims'} onClick={()=>setSelected('claims')}>Ativações</button>
+      <button type="button" aria-pressed={view==='quotes'} onClick={()=>setSelected('quotes')}>Orçamentos</button>
+    </nav>
+    {view === 'signups' && <section className="campaign-detail"><h3>Contas criadas no período</h3>
+      {start && end ? <p>De {reportDate.format(new Date(start))} até {reportDate.format(new Date(end))} (Brasília). Inclui quem se cadastrou sem ativar o cupom.</p> : <p>Defina um período para consultar os cadastros desta campanha.</p>}
+      {hasPeriod && signups.isLoading && <p role="status">Consultando cadastros…</p>}
+      {signups.data && <>
+        {signups.data.total === 0 && <p className="campaign-empty">Nenhuma conta criada nesse período.</p>}
+        <ul className="campaign-results campaign-people">{signups.data.items.map(s => <li key={s.id}><div><strong>{s.fullName}</strong><small>{s.email || s.phone}</small></div><time dateTime={s.createdAt}>{reportDate.format(new Date(s.createdAt))}</time></li>)}</ul>
+        <ReportPages page={signupPage} size={signups.data.pageSize} total={signups.data.total} setPage={setSignupPage}/>
+      </>}
+    </section>}
+    {view === 'claims' && <section className="campaign-detail"><h3>Quem ativou o cupom</h3>
+      {claims.isLoading && <p role="status">Consultando ativações…</p>}{claims.error && <p role="alert" className="inline-error">{claims.error.message}</p>}
+      {claims.data && <>{claims.data.total === 0 && <p className="campaign-empty">Nenhum cliente ativou este cupom.</p>}
+        <ul className="campaign-results campaign-people">{claims.data.items.map(s => <li key={s.accountId}><div><strong>{s.fullName}</strong><small>{s.email || s.phone}</small></div><time dateTime={s.claimedAt}>{reportDate.format(new Date(s.claimedAt))}</time></li>)}</ul>
+        <ReportPages page={claimPage} size={claims.data.pageSize} total={claims.data.total} setPage={setClaimPage}/>
+      </>}
+    </section>}
+    {view === 'quotes' && data && <section className="campaign-detail"><div className="campaign-report-head"><h3>Orçamentos e compras</h3>
+      <span>Total orçado <strong>{money.format(Number(data.quotedCents)/100)}</strong></span></div>
+      {data.items.length === 0 && <p className="campaign-empty">Nenhum orçamento salvo com este cupom.</p>}
       <ul className="campaign-results">{data.items.map(u => <li key={u.id}><div className="campaign-use">
         <div><strong>{u.fullName}</strong><small>{[u.customerCode,u.email || u.phone].filter(Boolean).join(' · ')}</small></div>
         <div>Orçamento #{u.quoteNumber}<small>{date.format(new Date(u.usedAt))}</small>{u.shareRequestedAt && <small>Compartilhamento solicitado em {date.format(new Date(u.shareRequestedAt))}</small>}
@@ -143,16 +172,7 @@ function Report({ campaign, token, canManage, onClose }: { campaign: CatalogCamp
           {u.orderNumber && <small>Pedido {u.orderNumber}{u.saleCents !== null ? ' · ' + money.format(u.saleCents/100) : ''}</small>}</div>
         {canManage && <button type="button" className="secondary-button" onClick={() => setEntryId(u.id)}><Link2 size={15}/>{u.orderNumber ? 'Revisar vínculo' : 'Vincular pedido'}</button>}
       </div><QuoteItems campaignId={campaign.id} entry={u} token={token} />{entryId === u.id && <MatchOrder cid={campaign.id} entry={u} token={token} onClose={() => setEntryId('')} onSuccess={() => { setEntryId(''); void report.refetch(); }} />}</li>)}</ul>
-      {data.total > data.pageSize && <div className="catalog-pagination"><button className="secondary-button" disabled={page===1} onClick={() => setPage(page-1)}>Anterior</button><span>Página {page}</span><button className="secondary-button" disabled={page*data.pageSize>=data.total} onClick={() => setPage(page+1)}>Próxima</button></div>}
-    </>}
-    {campaign.signupStartsAt && campaign.signupEndsAt && <section className="campaign-signups">
-      <button type="button" className="secondary-button" aria-expanded={showSignups} onClick={() => setShowSignups(!showSignups)}>Cadastros no período da campanha</button>
-      {showSignups && <><p>Contas criadas de {date.format(new Date(campaign.signupStartsAt))} até {date.format(new Date(campaign.signupEndsAt))}.</p>
-        {signups.isLoading && <p role="status">Consultando cadastros…</p>}{signups.error && <p role="alert" className="inline-error">{signups.error.message}</p>}
-        {signups.data && <><p>{signups.data.total} {signups.data.total === 1 ? 'conta criada' : 'contas criadas'}</p>
-          <ul className="campaign-results">{signups.data.items.map(s => <li key={s.id}><strong>{s.fullName}</strong> · {s.email || s.phone} · {date.format(new Date(s.createdAt))}</li>)}</ul>
-          {signups.data.total > signups.data.pageSize && <div className="catalog-pagination"><button type="button" className="secondary-button" disabled={signupPage===1} onClick={() => setSignupPage(signupPage-1)}>Anterior</button><span>Página {signupPage}</span><button type="button" className="secondary-button" disabled={signupPage*signups.data.pageSize>=signups.data.total} onClick={() => setSignupPage(signupPage+1)}>Próxima</button></div>}</>}
-      </>}
+      <ReportPages page={page} size={data.pageSize} total={data.total} setPage={setPage}/>
     </section>}
   </section>;
 }

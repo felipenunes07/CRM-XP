@@ -148,8 +148,8 @@ export async function catalogCampaignSignups(start: Date, end: Date, page: numbe
     .select('id,fullName:full_name,email,phone,createdAt:created_at', { count: 'exact' })
     .gte('created_at', start.toISOString()).lt('created_at', end.toISOString())
     .order('created_at', { ascending: false }).order('id').range((page - 1) * pageSize, page * pageSize - 1);
-  if (error) throw new HttpError(502, 'Não foi possível consultar os cadastros do período.');
-  return { items: data, total: count ?? 0, pageSize };
+  if (error || count === null) throw new HttpError(502, 'Não foi possível consultar os cadastros do período.');
+  return { items: data, total: count, pageSize };
 }
 
 export async function getCatalogAccountProfile(token: string) {
